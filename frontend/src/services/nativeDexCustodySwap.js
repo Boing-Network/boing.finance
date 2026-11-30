@@ -20,6 +20,7 @@ import {
 } from '@boing-network/boing-sdk';
 import { WBOING_HEX, isNativeBoingId } from './boingSwapQuote.js';
 import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
+import { assertBetaSwapAllowed } from './mainnetBetaRails.js';
 
 export const CUSTODY_ROUTER_HEX =
   (typeof process !== 'undefined' && process.env?.REACT_APP_BOING_CUSTODY_ROUTER?.trim()) ||
@@ -76,6 +77,7 @@ export function slippagePercentToBps(pct) {
  * @param {{ poolHex: string, tokenInHex: string, amountIn: bigint, slippagePercent: number, senderHex: string, routerHex?: string }} p
  */
 export async function planCustodySwap(client, p) {
+  await assertBetaSwapAllowed(client, { poolHex: p.poolHex, tokenInHex: p.tokenInHex, amountIn: p.amountIn });
   return quoteBoingCustodySwap(client, {
     poolHex: p.poolHex,
     tokenInHex: p.tokenInHex,
@@ -137,6 +139,11 @@ export async function executeCustodySwap(client, plan, o) {
  */
 export async function planNativeBoingSwap(client, p) {
   const wboingHex = (p.wboingHex || WBOING_HEX).toLowerCase();
+  await assertBetaSwapAllowed(client, {
+    poolHex: p.poolHex,
+    tokenInHex: isNativeBoingId(p.tokenInHex) ? wboingHex : p.tokenInHex,
+    amountIn: p.amountIn,
+  });
   const [state, acct] = await Promise.all([getBoingPoolState(client, p.poolHex), client.getAccount(p.senderHex)]);
   const plan = planBoingNativeSwap({
     poolHex: p.poolHex,

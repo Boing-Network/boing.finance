@@ -110,4 +110,55 @@ contract BoingBridgeVaultTest is Test {
     function test_fee_bps_default_half_percent() public {
         assertEq(vault.feeBps(), 50);
     }
+
+    function _signMintFor(uint256 sk, uint64 boingChain, bytes32 src, uint64 nonce, address to, uint256 amount)
+        internal
+        view
+        returns (bytes memory)
+    {
+        bytes32 digest = vault.mintDigest(boingChain, src, nonce, to, amount, BASE_SEPOLIA);
+        bytes32 ethHash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", digest));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(sk, ethHash);
+        return abi.encodePacked(r, s, v);
+    }
+
+    function _mainnetSigs(bytes32 src, uint64 nonce, uint256 amount) internal view returns (bytes memory) {
+        return bytes.concat(_signMintFor(v1Sk, 6914, src, nonce, alice, amount), _signMintFor(v2Sk, 6914, src, nonce, alice, amount));
+    }
+
+    function test_mainnet_vault_refuses_to_mint_without_caps() public {
+        vault.setBoingChainId(6914);
+        bytes memory sigs = _mainnetSigs(bytes32(uint256(0x6914)), 1, 1 ether); // before expectRevert
+        vm.expectRevert(BoingBridgeVault.MainnetCapsUnset.selector);
+        vault.mintWithAttestation(6914, bytes32(uint256(0x6914)), 1, alice, 1 ether, sigs);
+    }
+
+    function test_mint_caps_bound_per_mint_and_total_supply() public {
+        vault.setBoingChainId(6914);
+        vault.setMintCaps(15 ether, 10 ether);
+
+        // Signatures are built before expectRevert: _mainnetSigs calls vault.mintDigest, which would
+        // otherwise be the "next call" expectRevert checks.
+        bytes32 a = bytes32(uint256(0xA));
+        bytes memory overPerMint = _mainnetSigs(a, 1, 11 ether);
+        vm.expectRevert(BoingBridgeVault.MintCapExceeded.selector);
+        vault.mintWithAttestation(6914, a, 1, alice, 11 ether, overPerMint);
+
+        vault.mintWithAttestation(6914, a, 1, alice, 10 ether, _mainnetSigs(a, 1, 10 ether));
+        assertEq(token.totalSupply(), 10 ether);
+
+        bytes32 b = bytes32(uint256(0xB));
+        bytes memory overTotal = _mainnetSigs(b, 2, 6 ether);
+        vm.expectRevert(BoingBridgeVault.MintCapExceeded.selector);
+        vault.mintWithAttestation(6914, b, 2, alice, 6 ether, overTotal);
+
+        vault.mintWithAttestation(6914, b, 2, alice, 5 ether, _mainnetSigs(b, 2, 5 ether));
+        assertEq(token.totalSupply(), 15 ether);
+    }
+
+    function test_only_owner_sets_mint_caps() public {
+        vm.prank(alice);
+        vm.expectRevert(BoingBridgeVault.OnlyOwner.selector);
+        vault.setMintCaps(1, 1);
+    }
 }

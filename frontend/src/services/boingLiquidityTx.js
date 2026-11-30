@@ -187,6 +187,7 @@ import {
 } from '@boing-network/boing-sdk';
 import { WBOING_HEX, isNativeBoingId } from './boingSwapQuote.js';
 import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
+import { assertBetaAddLiquidityAllowed } from './mainnetBetaRails.js';
 
 /**
  * @param {import('@boing-network/boing-sdk').BoingClient} client
@@ -194,6 +195,7 @@ import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
  *   senderHex: string, signSimulateSubmit: Function, onState?: (s: string) => void }} p
  */
 export async function executeAddLiquidity(client, p) {
+  await assertBetaAddLiquidityAllowed(client, { poolHex: p.poolHex, amountA: p.amountA, amountB: p.amountB });
   const out = { approvals: [], add: null };
   if (isNativePair(p)) {
     p.onState?.('add_native');

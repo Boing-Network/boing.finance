@@ -102,3 +102,7 @@ No Boing-held market inventory. Escrow only holds user-locked BOING that backs b
 6. Run attestor with `ATTESTOR_ECDSA_KEYS` + `ATTESTOR_ED25519_SECRETS`.
 
 See also: network `docs/BOING-BASE-BRIDGE.md` and the project pack `docs/boing-base-bridge-implementation.md`.
+
+### Mainnet beta caps (Base vault)
+
+`BoingBridgeVault.setMintCaps(maxTotalSupply, maxPerMint)` bounds bBOING minting. A vault whose `boingChainId` is **6914** refuses every mint (`MainnetCapsUnset`) until both caps are non-zero: with a single Boing validator, one attestation key can sign a mint, so the cap is the most that a leaked key can create. Testnet vaults keep `0` (uncapped). The Boing node also keeps `BOING_BRIDGE_ACTIVATION_HEIGHT` refused on chain 6914 during the beta, so the bridge stays off at launch and is enabled in a later release once the capped vault is deployed. See boing.network `docs/MAINNET-BETA-LAUNCH-RUNBOOK.md`.
