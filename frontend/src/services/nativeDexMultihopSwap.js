@@ -4,6 +4,7 @@ import {
   encodeNativeDexSwap4RouterCalldata128Hex,
 } from '@boing-network/boing-sdk';
 import { encodeNativeAmmSwapCalldataHex } from './nativeAmmCalldata';
+import { assertBetaMultihopAllowed } from './mainnetBetaRails.js';
 
 /**
  * @param {string} hex — `encodeNativeAmmSwapCalldataHex` output (`0x` + 256 hex chars)
@@ -28,6 +29,7 @@ export function swapCalldataHexToUint8Array128(hex) {
  * @returns {string}
  */
 export function buildMultihopRouterCalldataHexFromRoute(route, slippageBps = 50) {
+  assertBetaMultihopAllowed();
   const hops = route.hops;
   const n = hops.length;
   if (n < 2 || n > 4) {

@@ -44,9 +44,17 @@ contract BoingBridgeVault {
 
     uint64 public burnNonce;
 
+    /// @dev Boing mainnet chain id. A vault bridging from it refuses to mint until caps are set.
+    uint64 public constant BOING_MAINNET_CHAIN_ID = 6914;
+    /// @dev Max bBOING outstanding after a mint (gross amount, fee included). 0 = uncapped (testnet only).
+    uint256 public maxTotalSupply;
+    /// @dev Max gross amount of one mint. 0 = uncapped (testnet only).
+    uint256 public maxPerMint;
+
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event FeeRecipientUpdated(address indexed feeRecipient);
     event FeeBpsUpdated(uint16 feeBps);
+    event MintCapsUpdated(uint256 maxTotalSupply, uint256 maxPerMint);
     event ValidatorUpserted(address indexed signer, uint128 stake, bool active);
     event ValidatorSetReplaced(uint256 count, uint256 totalStake);
     event MintedWithAttestation(
@@ -78,6 +86,8 @@ contract BoingBridgeVault {
     error BadChainId();
     error ZeroAmount();
     error DuplicateSigner();
+    error MintCapExceeded();
+    error MainnetCapsUnset();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert OnlyOwner();
@@ -120,6 +130,15 @@ contract BoingBridgeVault {
         if (feeBps_ > 1_000) revert BadFee();
         feeBps = feeBps_;
         emit FeeBpsUpdated(feeBps_);
+    }
+
+    /// @notice Beta exposure caps. On a mainnet vault (`boingChainId == 6914`) both must be non-zero
+    /// before any mint: with a single Boing validator one attestation key can mint, so the cap bounds
+    /// the loss if that key leaks (security review 2026-11, mainnet beta rails).
+    function setMintCaps(uint256 maxTotalSupply_, uint256 maxPerMint_) external onlyOwner {
+        maxTotalSupply = maxTotalSupply_;
+        maxPerMint = maxPerMint_;
+        emit MintCapsUpdated(maxTotalSupply_, maxPerMint_);
     }
 
     function setBoingChainId(uint64 id) external onlyOwner {
@@ -209,6 +228,7 @@ contract BoingBridgeVault {
         bytes32 digest = mintDigest(sourceChainId, sourceTxHash, lockNonce, recipient, amount, localChainId);
         bytes32 id = attestationId(digest);
         if (mintConsumed[id]) revert AlreadyConsumed();
+        _checkMintCaps(amount);
 
         _requireStakeQuorum(digest, signatures);
         mintConsumed[id] = true;
@@ -243,6 +263,14 @@ contract BoingBridgeVault {
         );
         burnRecorded[burnId] = true;
         emit BurnedToBoing(burnId, msg.sender, boingRecipient, amount, net, fee, n);
+    }
+
+    function _checkMintCaps(uint256 amount) internal view {
+        if (boingChainId == BOING_MAINNET_CHAIN_ID && (maxTotalSupply == 0 || maxPerMint == 0)) {
+            revert MainnetCapsUnset();
+        }
+        if (maxPerMint != 0 && amount > maxPerMint) revert MintCapExceeded();
+        if (maxTotalSupply != 0 && token.totalSupply() + amount > maxTotalSupply) revert MintCapExceeded();
     }
 
     function _splitFee(uint256 amount) internal view returns (uint256 net, uint256 fee) {
