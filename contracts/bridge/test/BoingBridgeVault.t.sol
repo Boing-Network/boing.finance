@@ -128,7 +128,7 @@ contract BoingBridgeVaultTest is Test {
 
     function test_mainnet_vault_refuses_to_mint_without_caps() public {
         vault.setBoingChainId(6914);
-        bytes memory sigs = _mainnetSigs(bytes32(uint256(0x6914)), 1, 1 ether);
+        bytes memory sigs = _mainnetSigs(bytes32(uint256(0x6914)), 1, 1 ether); // before expectRevert
         vm.expectRevert(BoingBridgeVault.MainnetCapsUnset.selector);
         vault.mintWithAttestation(6914, bytes32(uint256(0x6914)), 1, alice, 1 ether, sigs);
     }
@@ -137,16 +137,20 @@ contract BoingBridgeVaultTest is Test {
         vault.setBoingChainId(6914);
         vault.setMintCaps(15 ether, 10 ether);
 
+        // Signatures are built before expectRevert: _mainnetSigs calls vault.mintDigest, which would
+        // otherwise be the "next call" expectRevert checks.
         bytes32 a = bytes32(uint256(0xA));
+        bytes memory overPerMint = _mainnetSigs(a, 1, 11 ether);
         vm.expectRevert(BoingBridgeVault.MintCapExceeded.selector);
-        vault.mintWithAttestation(6914, a, 1, alice, 11 ether, _mainnetSigs(a, 1, 11 ether));
+        vault.mintWithAttestation(6914, a, 1, alice, 11 ether, overPerMint);
 
         vault.mintWithAttestation(6914, a, 1, alice, 10 ether, _mainnetSigs(a, 1, 10 ether));
         assertEq(token.totalSupply(), 10 ether);
 
         bytes32 b = bytes32(uint256(0xB));
+        bytes memory overTotal = _mainnetSigs(b, 2, 6 ether);
         vm.expectRevert(BoingBridgeVault.MintCapExceeded.selector);
-        vault.mintWithAttestation(6914, b, 2, alice, 6 ether, _mainnetSigs(b, 2, 6 ether));
+        vault.mintWithAttestation(6914, b, 2, alice, 6 ether, overTotal);
 
         vault.mintWithAttestation(6914, b, 2, alice, 5 ether, _mainnetSigs(b, 2, 5 ether));
         assertEq(token.totalSupply(), 15 ether);
