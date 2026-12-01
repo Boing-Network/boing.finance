@@ -7,11 +7,11 @@
   "miniapp": {
     "version": "1",
     "name": "boing.finance",
-    "iconUrl": "https://boing.finance/assets/boing-logo-mark.png?v=v1793143521831-aser9sj",
+    "iconUrl": "https://boing.finance/assets/boing-logo-mark.png?v=v1796148243352-lb5mvxz",
     "homeUrl": "https://boing.finance",
     "splashImageUrl": "https://boing.finance/splash.png",
     "splashBackgroundColor": "#050A1A",
-    "heroImageUrl": "https://boing.finance/preview-image.png?v=v1793143521831-aser9sj",
+    "heroImageUrl": "https://boing.finance/preview-image.png?v=v1796148243352-lb5mvxz",
     "tagline": "The DEX for Boing Network",
     "primaryCategory": "finance",
     "tags": [

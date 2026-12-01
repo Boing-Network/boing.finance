@@ -4,6 +4,7 @@ import {
   MAINNET_BETA_NO_FEE_ADMIN,
   MAINNET_BETA_POOL_V12_CODE_HASH,
   assertBetaAddLiquidityAllowed,
+  assertBetaCreatePoolAllowed,
   assertBetaMultihopAllowed,
   assertBetaSwapAllowed,
   checkBetaPool,
@@ -76,4 +77,12 @@ test('caps JSON validation', () => {
   assert.equal(parseMainnetBetaCaps('').size, 0);
   assert.throws(() => parseMainnetBetaCaps('{"0x12":{"maxSwapIn":"1","maxPoolReserve":"1"}}'));
   assert.throws(() => parseMainnetBetaCaps(JSON.stringify({ [TA]: { maxSwapIn: '0', maxPoolReserve: '1' } })));
+});
+
+test('create pool: first deposit must stay under both reserve caps on mainnet', () => {
+  const ok = { tokenAHex: TA, tokenBHex: TB, amountA: 1000n, amountB: 500n };
+  assert.doesNotThrow(() => assertBetaCreatePoolAllowed(ok, MAINNET));
+  assert.throws(() => assertBetaCreatePoolAllowed({ ...ok, amountB: 501n }, MAINNET), /pool_over_cap|limit/);
+  assert.throws(() => assertBetaCreatePoolAllowed({ ...ok, tokenBHex: POOL }, MAINNET), /not enabled/);
+  assert.doesNotThrow(() => assertBetaCreatePoolAllowed({ ...ok, amountA: 10n ** 30n }, TESTNET));
 });

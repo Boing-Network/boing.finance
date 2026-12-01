@@ -159,6 +159,22 @@ export async function assertBetaAddLiquidityAllowed(client, { poolHex, amountA, 
   }
 }
 
+/**
+ * Throw unless a new pool's first deposit stays under both tokens' reserve caps. The v2 pool factory
+ * only creates canonical v12 pools, so no pool check is needed. No-op off mainnet.
+ */
+export function assertBetaCreatePoolAllowed({ tokenAHex, tokenBHex, amountA, amountB }, env = viteEnv()) {
+  if (!isMainnetBetaApp(env)) return;
+  const caps = capsFrom(env);
+  for (const [token, amount] of [
+    [tokenAHex, amountA],
+    [tokenBHex, amountB],
+  ]) {
+    const bad = checkBetaReserveCap(caps, token, amount);
+    if (bad) throw capError(bad, 'Create pool');
+  }
+}
+
 /** Multihop and ledger routers are off during the beta (review M13). No-op off mainnet. */
 export function assertBetaMultihopAllowed(env = viteEnv()) {
   if (!isMainnetBetaApp(env)) return;

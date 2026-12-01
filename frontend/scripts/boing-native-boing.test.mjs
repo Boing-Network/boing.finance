@@ -20,11 +20,12 @@ import {
 import { poolCard, pairedAmount } from '../src/services/boingPoolsSimple.js';
 import {
   buildCreateAndSeedOneShotBatchRequest,
+  buildCreatePoolV2OneShotBatchRequest,
   buildCreatePoolPostDeployBatchRequest,
   buildNativeAddLiquidityRequest,
   buildNativeRemoveLiquidityRequest,
 } from '../src/services/boingLiquidityTx.js';
-import { boingPoolBytecodeHex } from '@boing-network/boing-sdk';
+import { boingPoolBytecodeHex, predictNativeDexV2PoolAddress } from '@boing-network/boing-sdk';
 import { planNativeBoingSwap } from '../src/services/nativeDexCustodySwap.js';
 
 const USDC = '0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93';
@@ -133,6 +134,31 @@ test('create-and-seed one-shot batch: wrap? + approves + create_and_seed + add_l
   assert.equal(request.calls[4].contract, poolHex);
   assert.ok(request.access_list.write.includes(CAS));
   assert.ok(request.access_list.write.includes(DIR));
+});
+
+test('v2 factory create-pool batch: wrap? + approves + create_pool + add_liquidity on the canonical pool', () => {
+  const F2 = `0x${'f2'.repeat(32)}`;
+  const D2 = `0x${'d2'.repeat(32)}`;
+  const built = buildCreatePoolV2OneShotBatchRequest({
+    factoryHex: F2,
+    directoryHex: D2,
+    tokenAHex: WBOING_HEX,
+    tokenBHex: USDC,
+    amountA: E18,
+    amountB: 200n,
+    senderHex: ME,
+  });
+  const { poolHex, request } = built;
+  assert.equal(poolHex, predictNativeDexV2PoolAddress(F2, USDC, WBOING_HEX), 'per-pair, order-independent');
+  assert.equal(built.tokenAHex, WBOING_HEX);
+  assert.equal(request.type, 'batch');
+  // deposit + approve wBOING + approve USDC + create_pool + add_liquidity
+  assert.equal(request.calls.length, 5);
+  assert.equal(request.calls[0].value, String(E18));
+  assert.equal(request.calls[3].contract, F2);
+  assert.ok(request.calls[3].calldata.toLowerCase().includes(D2.slice(2)), 'directory in create_pool calldata');
+  assert.equal(request.calls[4].contract, poolHex);
+  assert.ok(request.access_list.write.includes(D2));
 });
 
 test('create-pool post-deploy seed is one batch: set_tokens + wrap/approves/add + optional register', () => {

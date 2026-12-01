@@ -33,3 +33,27 @@ export function getCreateAndSeedFactoryHex() {
 export function isCreateAndSeedFactoryConfigured() {
   return Boolean(getCreateAndSeedFactoryHex());
 }
+
+/**
+ * Canonical native DEX v2 (security review 2026-11, H4): pool factory that only deploys pool v12 with a
+ * fixed 30 bps fee and a burned fee admin, plus the pair directory only that factory can write.
+ * Deploy from boing.network (`cargo run -p boing-execution --example native_dex_v2_deploy`) and publish both.
+ */
+export function getPoolFactoryV2Hex() {
+  return normalizeCreateAndSeedFactoryHex(readEnv('REACT_APP_BOING_NATIVE_POOL_FACTORY_V2'));
+}
+
+/** Directory v2 AccountId (written only by the v2 pool factory). */
+export function getNativeDexDirectoryV2Hex() {
+  return normalizeCreateAndSeedFactoryHex(readEnv('REACT_APP_BOING_NATIVE_DEX_DIRECTORY_V2'));
+}
+
+/** True when Create Pool can use the v2 factory (both ids published). */
+export function isPoolFactoryV2Configured() {
+  return Boolean(getPoolFactoryV2Hex() && getNativeDexDirectoryV2Hex());
+}
+
+/** True when Create Pool is a single Express batch (v2 factory, or the v1 create-and-seed factory). */
+export function isOneShotCreatePoolConfigured() {
+  return isPoolFactoryV2Configured() || isCreateAndSeedFactoryConfigured();
+}

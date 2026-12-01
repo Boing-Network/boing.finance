@@ -15,6 +15,9 @@
  * When a create-and-seed factory is published (`REACT_APP_BOING_NATIVE_CREATE_AND_SEED_FACTORY`),
  * Create Pool uses ONE batch instead: wrap? → approve → create_and_seed (CREATE2+bind+register) →
  * add_liquidity — no top-level pool deploy.
+ *
+ * Preferred: the v2 pool factory (`REACT_APP_BOING_NATIVE_POOL_FACTORY_V2` + `_DEX_DIRECTORY_V2`):
+ * wrap? → approve → create_pool (canonical v12 pool, fixed 30 bps, registered) → add_liquidity.
  */
 
 const lc = (h) => String(h || '').toLowerCase();
@@ -147,6 +150,43 @@ export function buildCreateAndSeedOneShotBatchRequest(p) {
   return { poolHex, request: boingTxToExpressRequest(tx) };
 }
 
+/**
+ * One-approval Create Pool through the canonical v2 pool factory. The pool id is the factory's
+ * per-pair CREATE2 address, so it is known before signing.
+ * @param {{
+ *   factoryHex: string, directoryHex: string, tokenAHex: string, tokenBHex: string,
+ *   amountA: bigint, amountB: bigint, senderHex: string, minLp?: bigint, wboingHex?: string,
+ * }} p
+ */
+export function buildCreatePoolV2OneShotBatchRequest(p) {
+  const tokenA = lc(p.tokenAHex);
+  const tokenB = lc(p.tokenBHex);
+  const w = lc(p.wboingHex || WBOING_HEX);
+  let wrap = null;
+  let legA = tokenA;
+  let legB = tokenB;
+  if (isNativeBoingId(tokenA) || tokenA === w) {
+    wrap = { contractHex: w, calldata: encodeWboingDepositCalldata(), value: p.amountA };
+    legA = w;
+  } else if (isNativeBoingId(tokenB) || tokenB === w) {
+    wrap = { contractHex: w, calldata: encodeWboingDepositCalldata(), value: p.amountB };
+    legB = w;
+  }
+  const { poolHex, tx } = buildCreatePoolV2BatchTransaction({
+    senderHex: p.senderHex,
+    factoryHex: p.factoryHex,
+    directoryHex: p.directoryHex,
+    tokenAHex: legA,
+    tokenBHex: legB,
+    amountA: p.amountA,
+    amountB: p.amountB,
+    minLp: p.minLp ?? 1n,
+    wrap,
+    nonce: 0n,
+  });
+  return { poolHex, tokenAHex: legA, tokenBHex: legB, request: boingTxToExpressRequest(tx) };
+}
+
 /** Batch request for a native-BOING remove (exported for tests). */
 export function buildNativeRemoveLiquidityRequest(p) {
   const w = lc(p.wboingHex || WBOING_HEX);
@@ -175,6 +215,7 @@ import {
   buildBoingPoolCallTransaction,
   buildBoingTokenApproveTransaction,
   buildCreateAndSeedBatchTransaction,
+  buildCreatePoolV2BatchTransaction,
   encodeBoingPoolV8AddLiquidityCalldata,
   encodeBoingPoolV8RemoveLiquidityCalldata,
   encodeNativeAmmSetTokensCalldata,

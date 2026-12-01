@@ -14,13 +14,19 @@ import {
 } from '@boing-network/boing-sdk';
 import {
   buildCreateAndSeedOneShotBatchRequest,
+  buildCreatePoolV2OneShotBatchRequest,
   buildCreatePoolPostDeployBatchRequest,
   executeAddLiquidity,
 } from './boingLiquidityTx';
 import { withBoingExpressDisplay } from './boingExpressTxDisplay';
 import { getSharedBoingClient } from './boingNativeDexClient';
 import { boingWalletMissingMessage } from '../utils/boingWalletDiscovery';
-import { getCreateAndSeedFactoryHex } from '../config/createAndSeedFactory';
+import {
+  getCreateAndSeedFactoryHex,
+  getNativeDexDirectoryV2Hex,
+  getPoolFactoryV2Hex,
+} from '../config/createAndSeedFactory';
+import { assertBetaCreatePoolAllowed, isMainnetBetaApp } from './mainnetBetaRails';
 
 const U64_MAX = (1n << 64n) - 1n;
 
@@ -250,7 +256,83 @@ export async function createBoingNativeConstantProductPool({
   const createAndSeedFactory = custody ? getCreateAndSeedFactoryHex() : '';
   const factory = normalizeNativeVmTokenId32(factoryHex || '');
 
-  // True one-approval path: CREATE2 factory + Batch (approve → create_and_seed → add_liquidity).
+  // Canonical path: v2 pool factory (pool v12, fixed 30 bps, burned fee admin, factory-only directory).
+  const factoryV2 = custody ? getPoolFactoryV2Hex() : '';
+  const directoryV2 = custody ? getNativeDexDirectoryV2Hex() : '';
+  if (factoryV2 && directoryV2) {
+    let poolHex = null;
+    try {
+      const built = buildCreatePoolV2OneShotBatchRequest({
+        factoryHex: factoryV2,
+        directoryHex: directoryV2,
+        tokenAHex: tokenA,
+        tokenBHex: tokenB,
+        amountA: amountABn,
+        amountB: amountBBn,
+        minLp: 1n,
+        senderHex: account,
+      });
+      poolHex = built.poolHex;
+      assertBetaCreatePoolAllowed({
+        tokenAHex: built.tokenAHex,
+        tokenBHex: built.tokenBHex,
+        amountA: amountABn,
+        amountB: amountBBn,
+      });
+      const existing = await getSharedBoingClient()
+        .getContractCode(poolHex)
+        .catch(() => null);
+      if (existing?.code_hash) {
+        return {
+          ok: false,
+          code: 'pool_exists',
+          poolId: poolHex,
+          message: 'A pool for this pair already exists. Add liquidity to it from the Pools page instead.',
+        };
+      }
+      const batchTx = withBoingExpressDisplay(built.request, 'Create pool, seed liquidity, and register the pair');
+      const hash = await boingExpressContractCallSignSimulateSubmit(provider, batchTx, {
+        senderHex: account,
+        waitForInclusion: true,
+      });
+      return {
+        ok: true,
+        poolId: poolHex,
+        deployTxHash: hash,
+        boingTxIdHex: hash,
+        setTokensTxHash: hash,
+        addLiquidityTxHash: hash,
+        registerTxHash: hash,
+        setTokensSkipped: false,
+        registerSkipped: false,
+        postDeployBatched: true,
+        createAndSeedOneShot: true,
+        custody: true,
+        warnings,
+      };
+    } catch (e) {
+      if (e?.name === 'MainnetBetaRailError') {
+        return { ok: false, code: e.code, message: e.message };
+      }
+      return {
+        ok: false,
+        code: 'create_pool_failed',
+        poolId: poolHex,
+        message: `Create pool failed: ${formatBoingExpressRpcError(e)}`,
+      };
+    }
+  }
+
+  // Mainnet beta only allows canonical v2-factory pools (v1 factory and direct pool deploys are blocked).
+  if (isMainnetBetaApp()) {
+    return {
+      ok: false,
+      code: 'factory_v2_not_configured',
+      message: 'Creating pools is not available yet on Boing mainnet beta.',
+    };
+  }
+
+  // Legacy one-approval path: v1 create-and-seed factory + Batch (approve → create_and_seed → add_liquidity).
   if (createAndSeedFactory) {
     try {
       const saltHex32 = randomCreateAndSeedPoolSaltHex();
