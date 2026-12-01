@@ -2,8 +2,9 @@
  * Boing mainnet beta (chain 6914) rails for the DEX UI — security review 2026-11, "Mainnet beta safety rails".
  *
  * Dormant on testnet. When the app is built for mainnet (`REACT_APP_BOING_CHAIN_ID=6914`):
- * - only pool **v11** with a burned fee admin and a 30 bps fee may be quoted, swapped or seeded
- *   (the pair directory is first-come, so a squatted pair can point at any pool; review H4 / M2);
+ * - only pool **v12** (on-chain 100 bps fee cap, review M2) with a burned fee admin and a 30 bps fee
+ *   may be quoted, swapped or seeded. Canonical pools come from the v2 pool factory, which pins
+ *   exactly that, and the v2 pair directory only accepts that factory (review H4);
  * - every swap input and every pool reserve is capped per token (`REACT_APP_MAINNET_BETA_CAPS_JSON`);
  *   a token without a cap entry is refused (fail closed: only the canonical beta tokens trade);
  * - multihop / ledger routers are off (review M13).
@@ -13,8 +14,8 @@
  */
 
 export const BOING_MAINNET_CHAIN_ID = 6914;
-export const MAINNET_BETA_POOL_V11_CODE_HASH =
-  '0x0ef4b01c5bcb872b939cd5fb6b65f5c801bf9b2b33bd7c4beab05aadb4b8bb42';
+export const MAINNET_BETA_POOL_V12_CODE_HASH =
+  '0x6a4e84eb902d1be7766f2ee2c145a330140da9b02b2d6963cc862c1711e7ff84';
 export const MAINNET_BETA_NO_FEE_ADMIN =
   '0x4e4f46454541444d494e00000000000000000000000000000000000000000001';
 export const MAINNET_BETA_SWAP_FEE_BPS = 30n;
@@ -74,7 +75,7 @@ const lc = (h) => String(h || '').trim().toLowerCase();
 /** Pure pool check over fetched values. Returns a rejection code or null. */
 export function checkBetaPool({ codeHash, feeAdminWord, feeBpsWord }) {
   if (!codeHash) return 'no_code';
-  if (lc(codeHash) !== MAINNET_BETA_POOL_V11_CODE_HASH) return 'not_pool_v11';
+  if (lc(codeHash) !== MAINNET_BETA_POOL_V12_CODE_HASH) return 'not_pool_v12';
   if (lc(feeAdminWord) !== MAINNET_BETA_NO_FEE_ADMIN) return 'fee_admin_not_burned';
   const fee = BigInt(lc(feeBpsWord) || '0x0');
   if (fee !== 0n && fee !== MAINNET_BETA_SWAP_FEE_BPS) return 'fee_not_30_bps';
@@ -112,7 +113,7 @@ async function assertPool(client, poolHex) {
   if (why) {
     throw new MainnetBetaRailError(
       why,
-      `This pool is not allowed during the Boing mainnet beta (${why}). Only canonical v11 pools with a fixed 30 bps fee can be used.`,
+      `This pool is not allowed during the Boing mainnet beta (${why}). Only canonical v12 pools with a fixed 30 bps fee can be used.`,
     );
   }
 }

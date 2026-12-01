@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAINNET_BETA_NO_FEE_ADMIN,
-  MAINNET_BETA_POOL_V11_CODE_HASH,
+  MAINNET_BETA_POOL_V12_CODE_HASH,
   assertBetaAddLiquidityAllowed,
   assertBetaMultihopAllowed,
   assertBetaSwapAllowed,
@@ -24,7 +24,7 @@ const MAINNET = {
 };
 const TESTNET = { REACT_APP_BOING_CHAIN_ID: '6913' };
 
-function client({ codeHash = MAINNET_BETA_POOL_V11_CODE_HASH, feeAdmin = MAINNET_BETA_NO_FEE_ADMIN, fee = w(30), ra = 900, rb = 400 } = {}) {
+function client({ codeHash = MAINNET_BETA_POOL_V12_CODE_HASH, feeAdmin = MAINNET_BETA_NO_FEE_ADMIN, fee = w(30), ra = 900, rb = 400 } = {}) {
   const slots = { '01': w(ra), '02': w(rb), '04': TA, '05': TB, '07': fee, '08': feeAdmin };
   return {
     getContractCode: async () => (codeHash ? { code_hash: codeHash } : null),
@@ -39,12 +39,12 @@ test('dormant off mainnet', async () => {
   assertBetaMultihopAllowed(TESTNET);
 });
 
-test('pool check: v11, burned fee admin, 30 bps', () => {
-  const ok = { codeHash: MAINNET_BETA_POOL_V11_CODE_HASH, feeAdminWord: MAINNET_BETA_NO_FEE_ADMIN, feeBpsWord: w(30) };
+test('pool check: v12, burned fee admin, 30 bps', () => {
+  const ok = { codeHash: MAINNET_BETA_POOL_V12_CODE_HASH, feeAdminWord: MAINNET_BETA_NO_FEE_ADMIN, feeBpsWord: w(30) };
   assert.equal(checkBetaPool(ok), null);
   assert.equal(checkBetaPool({ ...ok, feeBpsWord: w(0) }), null);
   assert.equal(checkBetaPool({ ...ok, codeHash: null }), 'no_code');
-  assert.equal(checkBetaPool({ ...ok, codeHash: `0x${'11'.repeat(32)}` }), 'not_pool_v11');
+  assert.equal(checkBetaPool({ ...ok, codeHash: `0x${'11'.repeat(32)}` }), 'not_pool_v12');
   assert.equal(checkBetaPool({ ...ok, feeAdminWord: `0x${'22'.repeat(32)}` }), 'fee_admin_not_burned');
   assert.equal(checkBetaPool({ ...ok, feeBpsWord: w(100) }), 'fee_not_30_bps');
 });
