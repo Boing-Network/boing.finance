@@ -30,7 +30,7 @@ import { showDeployCelebration } from '../utils/deployCelebration';
 import { buildBoingExplorerAccountUrl, buildBoingExplorerTxUrl } from '../config/boingExplorerUrls';
 import { isBoingNativeAccountIdHex } from '../utils/boingWalletDiscovery';
 import { normalizeNativeVmTokenId32 } from '../services/nativeVmTokenRegistry';
-import { isCreateAndSeedFactoryConfigured } from '../config/createAndSeedFactory';
+import { isOneShotCreatePoolConfigured } from '../config/createAndSeedFactory';
 
 const DEFAULT_POOL_PURPOSE = 'dapp';
 
@@ -318,7 +318,7 @@ export default function NativeBoingCreatePoolPanel() {
       <h3 className="td-section-title mb-1">Create a pool</h3>
       <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
         Pick two tokens and deposit the first liquidity. That first deposit sets the starting price. Boing Express will
-        {isCreateAndSeedFactoryConfigured()
+        {isOneShotCreatePoolConfigured()
           ? ' ask once: create the pool, seed liquidity, and register the pair in a single batch.'
           : ' ask twice: deploy the pool, then one batch that binds tokens, seeds liquidity, and registers the pair.'}
       </p>
