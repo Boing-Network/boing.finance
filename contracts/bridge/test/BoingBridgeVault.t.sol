@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {BridgedBoing} from "../src/BridgedBoing.sol";
 import {BoingBridgeVault} from "../src/BoingBridgeVault.sol";
 
@@ -23,6 +23,7 @@ contract BoingBridgeVaultTest is Test {
     address internal v3;
 
     function setUp() public {
+        vm.chainId(BASE_SEPOLIA);
         v1 = vm.addr(v1Sk);
         v2 = vm.addr(v2Sk);
         v3 = vm.addr(v3Sk);
@@ -86,6 +87,68 @@ contract BoingBridgeVaultTest is Test {
         vault.mintWithAttestation(BOING_TESTNET, src, 3, alice, amount, sigs);
         vm.expectRevert(BoingBridgeVault.AlreadyConsumed.selector);
         vault.mintWithAttestation(BOING_TESTNET, src, 3, alice, amount, sigs);
+    }
+
+    function test_mint_attestation_is_bound_to_one_vault() public {
+        // A second vault on the same Base chain, same Boing chain id and same validator set.
+        BridgedBoing token2 = new BridgedBoing();
+        BoingBridgeVault vault2 = new BoingBridgeVault(token2, fee, BOING_TESTNET, BASE_SEPOLIA, 50);
+        token2.setVault(address(vault2));
+        address[] memory signers = new address[](3);
+        signers[0] = v1;
+        signers[1] = v2;
+        signers[2] = v3;
+        uint128[] memory stakes = new uint128[](3);
+        stakes[0] = 100;
+        stakes[1] = 100;
+        stakes[2] = 100;
+        vault2.replaceValidatorSet(signers, stakes);
+
+        bytes32 src = bytes32(uint256(0x66));
+        bytes memory sigs = bytes.concat(
+            _signMint(v1Sk, src, 5, alice, 10 ether), _signMint(v2Sk, src, 5, alice, 10 ether)
+        );
+        vault.mintWithAttestation(BOING_TESTNET, src, 5, alice, 10 ether, sigs);
+        // Same signatures can't mint again on the other vault (no double mint after a redeploy).
+        vm.expectRevert(BoingBridgeVault.BadSignature.selector);
+        vault2.mintWithAttestation(BOING_TESTNET, src, 5, alice, 10 ether, sigs);
+    }
+
+    function test_mint_refuses_on_the_wrong_chain() public {
+        bytes32 src = bytes32(uint256(0x67));
+        bytes memory sigs = bytes.concat(
+            _signMint(v1Sk, src, 6, alice, 1 ether), _signMint(v2Sk, src, 6, alice, 1 ether)
+        );
+        vm.chainId(8453);
+        vm.expectRevert(BoingBridgeVault.BadChainId.selector);
+        vault.mintWithAttestation(BOING_TESTNET, src, 6, alice, 1 ether, sigs);
+    }
+
+    function test_burn_id_differs_per_vault() public {
+        BridgedBoing token2 = new BridgedBoing();
+        BoingBridgeVault vault2 = new BoingBridgeVault(token2, fee, BOING_TESTNET, BASE_SEPOLIA, 50);
+        token2.setVault(address(vault2));
+        // Seed alice with 1 bBOING on each vault (only the vault may mint).
+        vm.prank(address(vault));
+        token.mint(alice, 1 ether);
+        vm.prank(address(vault2));
+        token2.mint(alice, 1 ether);
+
+        bytes32 r = bytes32(uint256(0xABCD));
+        vm.recordLogs();
+        vm.prank(alice);
+        vault.burnToBoing(1 ether, r);
+        vm.prank(alice);
+        vault2.burnToBoing(1 ether, r);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 sig = keccak256("BurnedToBoing(bytes32,address,bytes32,uint256,uint256,uint256,uint64)");
+        bytes32[] memory ids = new bytes32[](2);
+        uint256 k;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == sig) ids[k++] = logs[i].topics[1];
+        }
+        assertEq(k, 2);
+        assertTrue(ids[0] != ids[1], "same nonce/sender/amount on two vaults must not collide");
     }
 
     function test_burn_to_boing_emits_and_fees() public {

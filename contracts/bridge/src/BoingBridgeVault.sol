@@ -13,7 +13,7 @@ import {BridgedBoing} from "./BridgedBoing.sol";
 contract BoingBridgeVault {
     /// @dev Domain for mint attestations (Boing lock → Base mint).
     bytes32 public constant MINT_TYPEHASH = keccak256(
-        "MintAttestation(uint64 sourceChainId,bytes32 sourceTxHash,uint64 lockNonce,address recipient,uint256 amount,uint64 destChainId)"
+        "MintAttestation(uint64 sourceChainId,bytes32 sourceTxHash,uint64 lockNonce,address recipient,uint256 amount,uint64 destChainId,address vault)"
     );
 
     uint16 public constant FEE_BPS_DEFAULT = 50; // 0.5%
@@ -199,10 +199,12 @@ contract BoingBridgeVault {
         address recipient,
         uint256 amount,
         uint64 destChainId
-    ) public pure returns (bytes32) {
+    ) public view returns (bytes32) {
+        // Binds this vault: a lock attestation can mint on exactly one vault, even when several
+        // vaults (e.g. a redeploy) share a Base chain and Boing chain id.
         return keccak256(
             abi.encode(
-                MINT_TYPEHASH, sourceChainId, sourceTxHash, lockNonce, recipient, amount, destChainId
+                MINT_TYPEHASH, sourceChainId, sourceTxHash, lockNonce, recipient, amount, destChainId, address(this)
             )
         );
     }
@@ -224,6 +226,7 @@ contract BoingBridgeVault {
         if (recipient == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroAmount();
         if (sourceChainId != boingChainId) revert BadChainId();
+        if (localChainId != block.chainid) revert BadChainId();
 
         bytes32 digest = mintDigest(sourceChainId, sourceTxHash, lockNonce, recipient, amount, localChainId);
         bytes32 id = attestationId(digest);
@@ -256,9 +259,20 @@ contract BoingBridgeVault {
         }
 
         uint64 n = ++burnNonce;
+        // V2 adds the vault address and the destination Boing chain id, so burns on two vaults
+        // can never share a burn id (Boing consumes claims by burn id).
         bytes32 burnId = keccak256(
             abi.encodePacked(
-                "BOING_BRIDGE_BURN_V1", localChainId, block.chainid, msg.sender, boingRecipient, amount, net, n
+                "BOING_BRIDGE_BURN_V2",
+                localChainId,
+                block.chainid,
+                address(this),
+                boingChainId,
+                msg.sender,
+                boingRecipient,
+                amount,
+                net,
+                n
             )
         );
         burnRecorded[burnId] = true;
