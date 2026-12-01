@@ -226,8 +226,8 @@ This repo consumes **`@boing-network/boing-sdk`** via `file:../boing.network/boi
 
 `frontend/src/services/mainnetBetaRails.js` is dormant on testnet. In a mainnet build (`REACT_APP_BOING_CHAIN_ID=6914`):
 
-- swaps and add-liquidity only run against pool **v11** with the keyless fee admin (`NOFEEADMIN…01`) and a 30 bps fee; anything else is refused before the wallet prompt;
+- swaps and add-liquidity only run against pool **v12** (100 bps on-chain fee cap) with the keyless fee admin (`NOFEEADMIN…01`) and a 30 bps fee; anything else is refused before the wallet prompt;
 - each token needs an entry in `REACT_APP_MAINNET_BETA_CAPS_JSON` (`maxSwapIn`, `maxPoolReserve`, raw units); tokens without one are refused;
 - multihop routes are off.
 
-The node commits a QA registry at genesis that blocks deploying pool templates v1–v10, and the SDK exports the same check as `assertMainnetBetaPool`. Show `MAINNET_BETA_LABEL` ("Mainnet beta: limits apply") on every DEX surface and publish the cap values on the beta page.
+The node commits a QA registry at genesis that blocks deploying pool templates v1–v11 and the v1 directory and create-and-seed factory (canonical pools come from the v2 pool factory, and the v2 directory accepts only that factory), and the SDK exports the same check as `assertMainnetBetaPool`. Show `MAINNET_BETA_LABEL` ("Mainnet beta: limits apply") on every DEX surface and publish the cap values on the beta page.
