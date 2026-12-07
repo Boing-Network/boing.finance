@@ -35,8 +35,8 @@ export function pickExpressProviderForDeploy(getWalletProvider) {
 }
 
 /**
- * Boing token deploys use the reference fungible template **v2** from boing-sdk (the token the v8 / v9 custody
- * pools hold). Env template overrides are ignored on purpose so a stale v1 / secured hex can't slip in;
+ * Boing token deploys use the reference fungible template **v4** from boing-sdk (v2 layout with strict failures;
+ * v8+ pools hold v2 and v4 tokens alike). Env template overrides are ignored on purpose so a stale v1 / secured hex can't slip in;
  * Advanced → bytecode override still works for operators.
  */
 export function getBundledNativeFungibleBytecodeHex() {
