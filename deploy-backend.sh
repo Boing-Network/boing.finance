@@ -33,4 +33,4 @@ fi
 echo "Deploying to Cloudflare Workers ($ENVIRONMENT environment)..."
 wrangler deploy --env production
 echo "Backend deployed successfully to production!"
-echo "Production API URL: https://boing-api-prod.nico-chikuji.workers.dev"
+echo "Production API URL: https://api.boing.finance"

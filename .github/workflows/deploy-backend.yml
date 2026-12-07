@@ -86,5 +86,5 @@ jobs:
         run: |
           echo "## 🚀 Deployment Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "✅ Deployed to **Production**: https://boing-api-prod.nico-chikuji.workers.dev" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Deployed to **Production**: https://api.boing.finance" >> $GITHUB_STEP_SUMMARY
 

@@ -51,8 +51,8 @@ GitHub → Settings → Secrets and variables → Actions:
 
 | Environment | Frontend | Backend |
 |-------------|----------|---------|
-| Production | https://boing.finance | https://boing-api-prod.nico-chikuji.workers.dev |
-| Staging (frontend only) | https://boing-finance.pages.dev | https://boing-api-prod.nico-chikuji.workers.dev (shared; there is no staging API Worker) |
+| Production | https://boing.finance | https://api.boing.finance |
+| Staging (frontend only) | https://boing-finance.pages.dev | https://api.boing.finance (shared; there is no staging API Worker) |
 
 ---
 
@@ -67,7 +67,7 @@ GitHub → Settings → Secrets and variables → Actions:
 **Required:**
 ```
 REACT_APP_ENV=production
-REACT_APP_BACKEND_URL=https://boing-api-prod.nico-chikuji.workers.dev
+REACT_APP_BACKEND_URL=https://api.boing.finance
 ```
 
 (`REACT_APP_ENVIRONMENT` is an alias; see [configuration.md](./configuration.md).)
