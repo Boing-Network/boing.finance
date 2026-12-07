@@ -2,15 +2,20 @@ import { Hono } from 'hono';
 import {
   R2UploadService,
   R2_SIMPLE_MAX_BYTES,
+  R2_METADATA_MAX_BYTES,
   R2_PART_MAX_BYTES,
   R2_MULTIPART_OBJECT_MAX_BYTES,
   R2_COLLECTION_BUDGET_DEFAULT_GB,
 } from '../services/r2UploadService.js';
+import { checkUpload, recordUpload, limitResponse, uploadLimitConfig } from '../services/uploadLimits.js';
 
 function getR2Service(c) {
   const workerUrl = c.env.WORKER_URL ||
     (c.req.url ? new URL(c.req.url).origin : null);
-  return new R2UploadService(c.env.BOING_STORAGE, { workerUrl });
+  return new R2UploadService(c.env.BOING_STORAGE, {
+    workerUrl,
+    publicBaseUrl: c.env.MEDIA_PUBLIC_BASE_URL,
+  });
 }
 
 function collectionBudgetBytes(env) {
@@ -34,6 +39,7 @@ export const createIPFSRoutes = () => {
   // Product limits for large-set CSV + media (client also enforces)
   ipfs.get('/r2/upload-limits', (c) => {
     const budgetBytes = collectionBudgetBytes(c.env);
+    const limits = uploadLimitConfig(c.env);
     return c.json({
       success: true,
       data: {
@@ -42,6 +48,8 @@ export const createIPFSRoutes = () => {
         objectMaxBytes: R2_MULTIPART_OBJECT_MAX_BYTES,
         collectionBudgetBytes: budgetBytes,
         collectionBudgetGb: budgetBytes / (1024 * 1024 * 1024),
+        perVisitorDailyBytes: limits.perClientBytes,
+        perVisitorDailyRequests: limits.perClientRequests,
         multipartPath: '/api/r2/multipart',
         notes: [
           'Parts are uploaded through this Worker into R2 (createMultipartUpload binding).',
@@ -86,6 +94,9 @@ export const createIPFSRoutes = () => {
         }, 400);
       }
 
+      const verdict = await checkUpload(c, file.size);
+      if (!verdict.ok) return limitResponse(c, verdict);
+
       // Get additional metadata
       const tokenName = formData.get('tokenName') || '';
       const tokenSymbol = formData.get('tokenSymbol') || '';
@@ -107,7 +118,7 @@ export const createIPFSRoutes = () => {
         await r2Service.putCanonicalJson(canonicalKey, new TextDecoder().decode(fileBytes));
       }
 
-      console.log('R2 upload successful:', uploadResult);
+      recordUpload(c, file.size);
 
       return c.json({
         success: true,
@@ -141,6 +152,8 @@ export const createIPFSRoutes = () => {
           error: `File exceeds per-object max of ${R2_MULTIPART_OBJECT_MAX_BYTES} bytes`,
         }, 400);
       }
+      const verdict = await checkUpload(c, size);
+      if (!verdict.ok) return limitResponse(c, verdict);
       const r2Service = getR2Service(c);
       try {
         r2Service.validateContentType(contentType, { allowBinary: true });
@@ -189,8 +202,11 @@ export const createIPFSRoutes = () => {
       if (body.byteLength > R2_PART_MAX_BYTES) {
         return c.json({ success: false, error: `Part exceeds max ${R2_PART_MAX_BYTES} bytes` }, 413);
       }
+      const verdict = await checkUpload(c, body.byteLength);
+      if (!verdict.ok) return limitResponse(c, verdict);
       const r2Service = getR2Service(c);
       const part = await r2Service.uploadMultipartPart(key, uploadId, partNumber, body);
+      recordUpload(c, body.byteLength);
       return c.json({ success: true, data: part });
     } catch (error) {
       console.error('R2 multipart part error:', error);
@@ -253,26 +269,33 @@ export const createIPFSRoutes = () => {
         }, 500);
       }
 
-      // Get worker URL from environment or request
-      const workerUrl = c.env.WORKER_URL || 
-        (c.req.url ? new URL(c.req.url).origin : null);
-      
-      const r2Service = new R2UploadService(c.env.BOING_STORAGE, {
-        workerUrl: workerUrl
-      });
-      const metadata = await c.req.json();
+      const r2Service = getR2Service(c);
+      const rawBody = await c.req.text();
+      const bodyBytes = new TextEncoder().encode(rawBody).byteLength;
+      if (bodyBytes > R2_METADATA_MAX_BYTES) {
+        return c.json({ success: false, error: `Metadata exceeds max ${R2_METADATA_MAX_BYTES} bytes` }, 413);
+      }
+      let metadata = null;
+      try {
+        metadata = JSON.parse(rawBody);
+      } catch {
+        return c.json({ success: false, error: 'Metadata must be valid JSON' }, 400);
+      }
 
-      if (!metadata) {
+      if (!metadata || typeof metadata !== 'object') {
         return c.json({ 
           success: false,
           error: 'No metadata provided' 
         }, 400);
       }
 
+      const verdict = await checkUpload(c, bodyBytes);
+      if (!verdict.ok) return limitResponse(c, verdict);
+
       // Upload metadata to R2
       const uploadResult = await r2Service.uploadMetadata(metadata);
 
-      console.log('R2 metadata upload successful:', uploadResult);
+      recordUpload(c, bodyBytes);
 
       return c.json({
         success: true,
@@ -290,7 +313,7 @@ export const createIPFSRoutes = () => {
   });
 
   // R2 File retrieval route
-  ipfs.get('/r2/file/:fileName', async (c) => {
+  ipfs.get('/r2/file/:fileName{.+}', async (c) => {
     try {
       if (!c.env.BOING_STORAGE) {
         return c.json({ 
@@ -299,14 +322,13 @@ export const createIPFSRoutes = () => {
         }, 500);
       }
 
-      // Get worker URL from environment or request
-      const workerUrl = c.env.WORKER_URL || 
-        (c.req.url ? new URL(c.req.url).origin : null);
-      
-      const r2Service = new R2UploadService(c.env.BOING_STORAGE, {
-        workerUrl: workerUrl
-      });
-      const fileName = c.req.param('fileName');
+      const r2Service = getR2Service(c);
+      let fileName = c.req.param('fileName');
+      try {
+        fileName = decodeURIComponent(fileName);
+      } catch {
+        // keep the raw value
+      }
 
       const file = await r2Service.getFile(fileName);
       
@@ -343,13 +365,7 @@ export const createIPFSRoutes = () => {
         }, 500);
       }
 
-      // Get worker URL from environment or request
-      const workerUrl = c.env.WORKER_URL || 
-        (c.req.url ? new URL(c.req.url).origin : null);
-      
-      const r2Service = new R2UploadService(c.env.BOING_STORAGE, {
-        workerUrl: workerUrl
-      });
+      const r2Service = getR2Service(c);
       const prefix = c.req.query('prefix');
       const limit = parseInt(c.req.query('limit') || '100');
       const cursor = c.req.query('cursor');

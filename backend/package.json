@@ -13,7 +13,7 @@
     "db:studio": "drizzle-kit studio",
     "db:push": "drizzle-kit push",
     "d1:generate": "node apply-d1-migration.js",
-    "test": "node --test test/worker.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "test:db": "node check-db.js"
   },
   "dependencies": {

@@ -1,33 +1,125 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 
 /**
- * Status page — honest “not wired” surface.
- * Do not invent uptime %, response times, or incident history until a real monitor exists.
+ * System Status — live feed from the Boing status monitor (boing.network repo,
+ * workers/status-monitor). The monitor runs on Cloudflare every 2 minutes, independently of the
+ * servers it watches, and serves JSON at /v1/status. Nothing on this page is hard-coded: if the
+ * feed cannot be reached we say so instead of showing "operational".
  */
+const STATUS_PAGE_URL = 'https://status.boing.network';
+const FEED_URL =
+  (process.env.REACT_APP_STATUS_FEED_URL || '').trim() || `${STATUS_PAGE_URL}/v1/status`;
+const REFRESH_MS = 60_000;
+
+const OVERALL_STYLE = {
+  operational: { dot: 'bg-green-500', box: 'bg-green-900/20 border-green-500/30' },
+  degraded: { dot: 'bg-amber-500', box: 'bg-amber-900/20 border-amber-500/30' },
+  partial_outage: { dot: 'bg-red-500', box: 'bg-red-900/20 border-red-500/30' },
+  major_outage: { dot: 'bg-red-500', box: 'bg-red-900/25 border-red-500/40' },
+  unknown: { dot: 'bg-gray-500', box: 'bg-gray-800/40 border-gray-500/30' },
+};
+
+const PILL = {
+  up: { label: 'Operational', cls: 'bg-green-900/40 text-green-300' },
+  degraded: { label: 'Degraded', cls: 'bg-amber-900/40 text-amber-300' },
+  down: { label: 'Down', cls: 'bg-red-900/40 text-red-300' },
+  unknown: { label: 'No data', cls: 'bg-gray-700/40 text-gray-300' },
+};
+
+const BAR = { up: 'bg-green-500', degraded: 'bg-amber-500', down: 'bg-red-500' };
+const MSG = { down: 'text-red-300', degraded: 'text-amber-300' };
+
+const fmtTime = (ms) =>
+  new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const pct = (u) => (u == null ? '–' : `${(u * 100).toFixed(2).replace(/\.00$/, '')}%`);
+function dur(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+function ago(ms) {
+  const s = Math.round((Date.now() - ms) / 1000);
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  return `${Math.round(s / 3600)} h ago`;
+}
+
+function Card({ children, className = '' }) {
+  return (
+    <div
+      className={`rounded-lg border mb-6 ${className}`}
+      style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function CheckRow({ c }) {
+  const pill = PILL[c.status] || PILL.unknown;
+  const name = c.link ? (
+    <a href={c.link} target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: 'var(--text-primary)' }}>
+      {c.name}
+    </a>
+  ) : (
+    c.name
+  );
+  return (
+    <li className="px-5 py-4 border-t first:border-t-0" style={{ borderColor: 'var(--border-color)' }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{name}</div>
+          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.description}</div>
+        </div>
+        <span className={`shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full ${pill.cls}`}>{pill.label}</span>
+      </div>
+      <div className={`text-sm mt-1 ${MSG[c.status] || ''}`} style={MSG[c.status] ? undefined : { color: 'var(--text-secondary)' }}>
+        {c.message}
+        {c.latency_ms != null ? ` · ${c.latency_ms} ms` : ''}
+        {c.since && c.status !== 'up' ? ` · since ${fmtTime(c.since)}` : ''}
+      </div>
+      <div className="flex gap-[2px] h-6 mt-3" aria-label={`${c.name}: 90-day history`}>
+        {c.history.map((d) => (
+          <span
+            key={d.day}
+            className={`flex-1 rounded-sm ${BAR[d.worst] || 'bg-gray-600/60'}`}
+            title={`${d.day}: ${d.uptime == null ? 'no data' : `${pct(d.uptime)} up`}${d.down_checks ? `, ${d.down_checks} failed checks` : ''}`}
+          />
+        ))}
+      </div>
+      <div className="flex justify-between text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+        <span>90 days ago</span>
+        <span>{pct(c.uptime_90d)} uptime</span>
+        <span>Today</span>
+      </div>
+    </li>
+  );
+}
+
 const Status = () => {
-  const checks = [
-    {
-      name: 'Public testnet RPC',
-      detail: 'https://testnet-rpc.boing.network/ (public gateway)',
-      href: 'https://testnet-rpc.boing.network/',
-    },
-    {
-      name: 'boing.finance API Worker',
-      detail: 'Aggregator, analytics, and points routes on boing-api-prod',
-      href: 'https://api.boing.finance/api/aggregator/bridge-config',
-    },
-    {
-      name: 'Native DEX directory Worker',
-      detail: 'D1 directory merge for Pools (when Pages bake sets DIRECTORY_BASE_URL)',
-      href: 'https://boing-native-dex-indexer.nico-chikuji.workers.dev/v1/directory/pools',
-    },
-    {
-      name: 'Explorer',
-      detail: 'boing.observer for blocks, accounts, and DEX discovery',
-      href: 'https://boing.observer',
-    },
-  ];
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(FEED_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setData(await res.json());
+      setError(null);
+    } catch (e) {
+      setError(e?.message || String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const overall = data?.overall || 'unknown';
+  const style = OVERALL_STYLE[overall] || OVERALL_STYLE.unknown;
 
   return (
     <>
@@ -35,13 +127,10 @@ const Status = () => {
         <title>System Status | boing.finance</title>
         <meta
           name="description"
-          content="boing.finance does not yet publish live uptime telemetry. Use RPC, Worker, and explorer links to check services."
+          content="Live status of the Boing testnet RPC, bootnode, faucet, websites and boing.finance, checked every 2 minutes."
         />
         <meta property="og:title" content="System Status | boing.finance" />
-        <meta
-          property="og:description"
-          content="Status monitoring is not wired. No fake uptime metrics."
-        />
+        <meta property="og:description" content="Live status of Boing Network and boing.finance services." />
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://boing.finance/status" />
       </Helmet>
@@ -49,69 +138,97 @@ const Status = () => {
       <div className="relative w-full min-w-0" style={{ color: 'var(--text-primary)' }}>
         <div className="container mx-auto px-4 py-8">
           <div className="max-w-3xl mx-auto">
-            <div className="text-center mb-10">
-              <h1 className="text-4xl md:text-5xl font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
+            <div className="text-center mb-8">
+              <h1 className="text-4xl md:text-5xl font-bold mb-3" style={{ color: 'var(--text-primary)' }}>
                 System Status
               </h1>
-              <p className="text-lg mb-6" style={{ color: 'var(--text-secondary)' }}>
-                Live uptime monitoring is not wired yet.
+              <p className="text-base" style={{ color: 'var(--text-secondary)' }}>
+                Checked every 2 minutes from outside the servers it watches.{' '}
+                <a href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="underline">
+                  status.boing.network
+                </a>
               </p>
-              <div className="bg-amber-900/20 border border-amber-500/30 rounded-lg p-4 text-left">
-                <p className="text-amber-100 text-sm">
-                  <strong>Not live:</strong> This page does not report real uptime, latency, or incidents.
-                  Placeholder percentages and “all systems operational” chips were removed so they are not
-                  mistaken for telemetry. When a monitor (Better Stack, Cloudflare Health Checks, or similar)
-                  is connected, this page will read from that API.
-                </p>
+            </div>
+
+            {error && (
+              <div className="bg-red-900/20 border border-red-500/30 rounded-lg p-4 mb-6 text-sm text-red-200">
+                <strong>Could not load the status feed</strong> ({error}).{' '}
+                {data ? 'Showing the last data received. ' : ''}Retrying every minute. You can also open{' '}
+                <a href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="underline">
+                  status.boing.network
+                </a>{' '}
+                directly.
               </div>
-            </div>
+            )}
 
-            <div
-              className="rounded-lg p-6 border mb-8"
-              style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-            >
-              <h2 className="text-xl font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
-                Check these endpoints manually
-              </h2>
-              <ul className="space-y-4">
-                {checks.map((item) => (
-                  <li key={item.name}>
-                    <a
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold hover:underline"
-                      style={{ color: 'var(--text-primary)' }}
+            {!data && !error && (
+              <Card className="p-6 text-center">
+                <span style={{ color: 'var(--text-secondary)' }}>Loading status…</span>
+              </Card>
+            )}
+
+            {data && (
+              <>
+                <div className={`rounded-lg border p-5 mb-2 flex items-center gap-3 ${style.box}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${style.dot}`} />
+                  <h2 className="text-xl font-bold">{data.overall_text}</h2>
+                </div>
+                <p className="text-xs mb-6 ml-1" style={{ color: 'var(--text-secondary)' }}>
+                  {data.last_run_at ? `Last checked ${ago(data.last_run_at)}` : 'No checks have run yet'}
+                  {data.chain ? ` · Testnet height ${data.chain.head_height.toLocaleString()}` : ''}
+                </p>
+
+                {data.groups.map((g) => (
+                  <Card key={g.name}>
+                    <h3
+                      className="px-5 py-3 text-xs font-semibold uppercase tracking-wider border-b"
+                      style={{ color: 'var(--text-secondary)', borderColor: 'var(--border-color)' }}
                     >
-                      {item.name}
-                    </a>
-                    <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                      {item.detail}
-                    </p>
-                  </li>
+                      {g.name}
+                    </h3>
+                    <ul>
+                      {g.checks.map((c) => (
+                        <CheckRow key={c.id} c={c} />
+                      ))}
+                    </ul>
+                  </Card>
                 ))}
-              </ul>
-            </div>
 
-            <div
-              className="rounded-lg p-6 border mb-8"
-              style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-            >
-              <h2 className="text-xl font-bold mb-3" style={{ color: 'var(--text-primary)' }}>
-                To wire real monitoring
-              </h2>
-              <ol className="list-decimal list-inside text-sm space-y-2" style={{ color: 'var(--text-secondary)' }}>
-                <li>Pick a monitor (Better Stack, Checkly, Cloudflare Health Checks, etc.).</li>
-                <li>Probe public RPC, Pages origin, and `boing-api-prod` on a fixed cadence.</li>
-                <li>Expose a JSON status API the frontend can fetch (no hard-coded “99.9%”).</li>
-                <li>Replace this page with that feed and keep an explicit degraded/outage path.</li>
-              </ol>
-            </div>
+                <Card className="px-5 py-2">
+                  <h3 className="py-3 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+                    Recent incidents
+                  </h3>
+                  {data.incidents.length === 0 && (
+                    <p className="pb-4 text-sm" style={{ color: 'var(--text-secondary)' }}>No incidents recorded.</p>
+                  )}
+                  <ul>
+                    {data.incidents.slice(0, 10).map((i) => {
+                      const open = i.ended_at == null;
+                      const pill = open ? PILL[i.status] || PILL.down : PILL.up;
+                      return (
+                        <li key={`${i.check_id}-${i.started_at}`} className="py-3 border-t text-sm" style={{ borderColor: 'var(--border-color)' }}>
+                          <div className="flex justify-between gap-3">
+                            <strong>
+                              {i.check_name}: {i.status === 'down' ? 'outage' : 'degraded'}
+                            </strong>
+                            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${pill.cls}`}>
+                              {open ? 'Ongoing' : 'Resolved'}
+                            </span>
+                          </div>
+                          <div style={{ color: 'var(--text-secondary)' }}>{i.message}</div>
+                          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                            {fmtTime(i.started_at)} ·{' '}
+                            {open ? `ongoing for ${dur(Date.now() - i.started_at)}` : `lasted ${dur(i.ended_at - i.started_at)}`}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+              </>
+            )}
 
-            <div
-              className="rounded-lg p-6 border text-center"
-              style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-            >
+            <Card className="p-6 text-center">
               <h2 className="text-xl font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
                 Report an issue
               </h2>
@@ -141,7 +258,7 @@ const Status = () => {
                   Report Issues
                 </a>
               </div>
-            </div>
+            </Card>
           </div>
         </div>
       </div>

@@ -9,7 +9,7 @@
  */
 import { boingJsonRpc, fetchBoingTransactionReceipt, normalizeBoingFaucetAccountHex } from './boingTestnetRpc';
 import { boingExpressSendTransaction } from './boingExpressNativeTx';
-import { normalizeVestingSchedule, scheduleIdFromReturnData } from '../utils/boingVestingMath';
+import { normalizeVestingSchedule, scheduleIdFromReturnData, vestingActiveAt } from '../utils/boingVestingMath';
 
 /** Wallet capability flag (Boing Express 0.1.28+). */
 export const NATIVE_VESTING_FEATURE = 'nativeVesting';
@@ -43,15 +43,19 @@ export async function fetchVestingSchedule(scheduleId, options = {}) {
 /**
  * Whether this node supports vesting at all, and from which height. Uses schedule id 1 as a probe.
  * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<{ supported: boolean, active: boolean, activeFromHeight: number | null, scheduleCount: number, asOfTimestamp: number | null, escrow: string | null }>}
+ * `active` is true once the next block is at or past `activeFromHeight`; `scheduled` when a height is set but
+ * not reached yet (the node refuses vesting txs until then).
+ * @returns {Promise<{ supported: boolean, active: boolean, scheduled: boolean, activeFromHeight: number | null, headHeight: number | null, scheduleCount: number, asOfTimestamp: number | null, escrow: string | null }>}
  */
 export async function fetchVestingStatus(options = {}) {
   try {
     const r = await fetchVestingSchedule(1, options);
     return {
       supported: true,
-      active: r.activeFromHeight != null,
+      active: vestingActiveAt(r.activeFromHeight, r.asOfHeight),
+      scheduled: r.activeFromHeight != null && !vestingActiveAt(r.activeFromHeight, r.asOfHeight),
       activeFromHeight: r.activeFromHeight,
+      headHeight: r.asOfHeight,
       scheduleCount: r.scheduleCount,
       asOfTimestamp: r.asOfTimestamp,
       escrow: r.escrow,
@@ -59,7 +63,7 @@ export async function fetchVestingStatus(options = {}) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/method not found|unknown method|not supported|-32601/i.test(msg)) {
-      return { supported: false, active: false, activeFromHeight: null, scheduleCount: 0, asOfTimestamp: null, escrow: null };
+      return { supported: false, active: false, scheduled: false, activeFromHeight: null, headHeight: null, scheduleCount: 0, asOfTimestamp: null, escrow: null };
     }
     throw e;
   }
