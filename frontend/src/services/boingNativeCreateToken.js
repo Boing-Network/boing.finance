@@ -1,5 +1,5 @@
 /**
- * Create a Boing Network fungible token (reference template v2) via Boing Express.
+ * Create a Boing Network fungible token (reference template v4, v2 storage layout) via Boing Express.
  *
  * One transaction: mint-at-deploy init sets admin = deployer, credits the whole supply,
  * marks mint_first used, and (when configured) claims the token in the linked NFT↔token registry.

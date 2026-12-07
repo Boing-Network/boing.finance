@@ -23,9 +23,11 @@ import {
 const ME = '0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e';
 const word = (n) => BigInt(n).toString(16).padStart(64, '0');
 
-test('deploys the reference fungible template v2, not v1 or the secured template', () => {
+test('deploys the reference fungible template v4 (SDK / CLI default), not v1, v2 or the secured template', () => {
   const v2 = boingTokenV2BytecodeHex();
-  assert.equal(v2, boingTokenBytecodeHex(2));
+  assert.equal(v2, boingTokenBytecodeHex(4));
+  assert.equal(v2, boingTokenBytecodeHex());
+  assert.notEqual(v2, boingTokenBytecodeHex(2));
   assert.notEqual(v2, boingTokenBytecodeHex(1));
   assert.notEqual(v2, (resolveReferenceFungibleSecuredTemplateBytecodeHex() || '').toLowerCase());
   const tx = buildBoingTokenV2DeployMetaTx({ name: '  My Token ', symbol: 'mtk' });
@@ -68,7 +70,14 @@ test('mint_first call: selector 0x02, recipient, amount, [sender, token] access 
 test('launch: ONE deploy tx at nonce n with the nonce-derived address; supply, admin and claim are in its init', () => {
   const REG = '0x' + 'f7'.repeat(32);
   const r = buildBoingTokenV2LaunchTx({ senderHex: ME, nonce: '41', name: 'Launch', symbol: 'lch', supply: '1,000,000', claimRegistryHex: REG });
-  assert.deepEqual(Object.keys(r).sort(), ['deployTx', 'supply', 'tokenHex'], 'no separate mint transaction');
+  assert.deepEqual(
+    Object.keys(r).sort(),
+    ['deployTx', 'feeAmount', 'feeMintedAtDeploy', 'feeRecipientHex', 'supply', 'tokenHex'],
+    'no separate mint transaction',
+  );
+  assert.equal(r.feeMintedAtDeploy, false);
+  assert.equal(r.feeAmount, 0n);
+  assert.equal(r.feeRecipientHex, null);
   assert.equal(r.tokenHex, predictNonceDerivedContractAddress(ME, 41n).toLowerCase());
   assert.equal(r.deployTx.type, 'contract_deploy_meta');
   assert.equal(r.deployTx.nonce, '41');
@@ -81,7 +90,7 @@ test('launch: ONE deploy tx at nonce n with the nonce-derived address; supply, a
   assert.ok(code.startsWith('0xfd33'), '0xFD init, first op CALLER (admin = deployer)');
   assert.ok(code.includes(word(1_000_000)), 'supply word in the init');
   assert.ok(code.includes(buildLinkedNftTokenClaimSelfInitSnippetHex(REG).slice(2).toLowerCase()), 'claim_self call in the init');
-  // The runtime chunks follow the claim; the stored code is the v2 runtime (its first 32 bytes are pushed first).
+  // The runtime chunks follow the claim; the stored code is the v4 runtime (its first 32 bytes are pushed first).
   const runtime = boingTokenV2BytecodeHex().slice(2);
   const firstChunk = `7f${runtime.slice(0, 64).padEnd(64, '0')}7f${'00'.repeat(32)}52`; // MSTORE(0, runtime[0..32])
   const at = code.indexOf(firstChunk);

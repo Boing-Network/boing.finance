@@ -136,7 +136,7 @@ export default function CreateTokenBoingContent() {
       toast.error(
         bundledBytecode
           ? 'Fix or clear the Advanced bytecode field.'
-          : 'Boing token v2 template missing from this build — update boing-sdk.'
+          : 'Boing token template missing from this build — update boing-sdk.'
       );
       return;
     }

@@ -2,13 +2,14 @@
  * Boing token v2 launch: pure builders (no React, no RPC; Node-testable with
  * `node --test scripts/boing-token-v2-launch.test.mjs`).
  *
- * boing.finance deploys the **reference fungible template v2** (`boingTokenBytecodeHex(2)` in boing-sdk,
- * the same template as `boing token deploy` and the tokens the v8 / v9 custody pools hold):
- * `transfer`, one-time `mint_first`, `approve`, `transfer_from`, `allowance`. Amounts are whole units
+ * boing.finance deploys the **reference fungible template v4** (`boingTokenBytecodeHex(4)` in boing-sdk, the
+ * same template as `boing token deploy` and the SDK default): the v2 layout and selectors (`transfer`, one-time
+ * `mint_first`, `approve`, `transfer_from`, `allowance`), but every rejected call fails the transaction instead
+ * of reporting success with nothing moved (security review M3). v8+ pools hold v2 and v4 tokens alike. Amounts are whole units
  * (no decimals). Name and symbol go in the deploy transaction's asset metadata, which is what the
  * node's token discovery (`boing_listDexTokens` / `boing_getDexToken`), boing.observer and Boing Express read.
  *
- * The whole supply is minted to the deployer **inside the deploy transaction**: the v2 runtime is wrapped in
+ * The whole supply is minted to the deployer **inside the deploy transaction**: the v4 runtime is wrapped in
  * `0xFD` init code (see {@link buildBoingTokenV2MintAtDeployBytecodeHex}) that sets admin = deployer,
  * credits the supply and marks `mint_first` as used, then claims the token for the deployer in the linked
  * NFT↔token registry v2. One transaction and one signature (Deploy token and the project pack alike), so
@@ -35,7 +36,8 @@ import {
   validateHex32,
 } from '@boing-network/boing-sdk';
 
-export const BOING_TOKEN_V2_VERSION = 2;
+/** Template version deployed for new tokens: v4 (v2 storage layout and selectors, strict failures). */
+export const BOING_TOKEN_V2_VERSION = 4;
 /** v2 balances are whole units. */
 export const BOING_TOKEN_V2_DECIMALS = 0;
 export const BOING_TOKEN_V2_PURPOSE = 'token';
@@ -65,7 +67,7 @@ export const BOING_TOKEN_V2_SECURITY = Object.freeze({
   renounceOwnership: true,
 });
 
-/** v2 template bytecode from boing-sdk (ignores any env override, so the deploy is always v2). */
+/** v4 template bytecode from boing-sdk (ignores any env override, so the deploy is always v4). */
 export function boingTokenV2BytecodeHex() {
   return boingTokenBytecodeHex(BOING_TOKEN_V2_VERSION);
 }
@@ -86,7 +88,7 @@ export function parseBoingTokenV2Supply(raw) {
 }
 
 /**
- * Express `contract_deploy_meta` for the v2 template (no nonce).
+ * Express `contract_deploy_meta` for the v4 template (no nonce).
  * @param {{ name: string, symbol: string, purpose?: string, descriptionHashHex?: string, bytecodeHexOverride?: string }} input
  */
 export function buildBoingTokenV2DeployMetaTx({ name, symbol, purpose, descriptionHashHex, bytecodeHexOverride }) {
@@ -123,8 +125,8 @@ export function buildBoingTokenV2MintTx({ senderHex, tokenHex, amount, toHex }) 
 }
 
 /**
- * The single launch transaction (Deploy token page): v2 runtime + mint-at-deploy init at `nonce`, with the
- * nonce-derived token address. `runtimeHexOverride` (Advanced) replaces the v2 runtime; it must use the
+ * The single launch transaction (Deploy token page): v4 runtime + mint-at-deploy init at `nonce`, with the
+ * nonce-derived token address. `runtimeHexOverride` (Advanced) replaces the v4 runtime; it must use the
  * v1/v2 reference fungible storage layout, since the init writes admin / balance / mint-once slots.
  * @param {{ senderHex: string, nonce: bigint | number | string, name: string, symbol: string, supply: unknown,
  *   purpose?: string, descriptionHashHex?: string, runtimeHexOverride?: string, claimRegistryHex?: string | null }} input
@@ -165,12 +167,12 @@ export function buildBoingTokenV2LaunchTx(input) {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Mint-at-deploy (Deploy token + project pack): the v2 runtime wrapped in a `0xFD` init that runs inside the deploy
+ * Mint-at-deploy (Deploy token + project pack): the v4 runtime (v2 storage layout) wrapped in a `0xFD` init that runs inside the deploy
  * transaction itself. The init (CALLER = the deployer) stores, in the new token's storage:
  *   admin slot      = deployer          (same slot the v2 lazy-admin prologue checks)
  *   balance[deployer] = supply          (v1/v2 balance slot: holder ^ REF_FUNGIBLE_BALANCE_XOR)
  *   mint-once flag  = 1                 (so `mint_first` is already spent)
- * then RETURNs the unchanged v2 runtime, which becomes the contract code. One transaction, so there
+ * then RETURNs the unchanged v4 runtime, which becomes the contract code. One transaction, so there
  * is no moment where the token exists without an admin and anyone else could call it first.
  * Same init mechanism as the secured fungible template (boing-sdk referenceFungibleSecuredDeployBytecode);
  * no VM change. Storage layout: boing.network crates/boing-execution/src/reference_token.rs
@@ -184,7 +186,7 @@ export const BOING_TOKEN_MINT_ONCE_SLOT_HEX = `0x${'00'.repeat(31)}f1`;
 export { BOING_DEPLOY_INIT_MARKER };
 
 /**
- * `0xFD || init` deploy bytecode: v2 runtime with supply minted at deploy.
+ * `0xFD || init` deploy bytecode: v4 runtime with supply minted at deploy.
  * When `feeRecipientHex` + `feeAmount` are set, credits `supply - fee` to the deployer and `fee` to
  * the treasury in the same init (one Express approval; no post-create transfer).
  * With `claimRegistryHex` the init also calls the linked NFT↔token registry v2 `claim_self(deployer)`.

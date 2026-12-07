@@ -88,7 +88,7 @@ const launch = buildBoingTokenV2LaunchTx({ senderHex, nonce, name, symbol, suppl
 console.log(`token (predicted) ${launch.tokenHex}`);
 console.log(
   `deploy: ${launch.deployTx.asset_name} / ${launch.deployTx.asset_symbol}, purpose ${launch.deployTx.purpose_category}, ` +
-    `bytecode ${(launch.deployTx.bytecode.length - 2) / 2} bytes (init + v2 runtime), nonce ${launch.deployTx.nonce}`
+    `bytecode ${(launch.deployTx.bytecode.length - 2) / 2} bytes (init + v4 runtime), nonce ${launch.deployTx.nonce}`
 );
 console.log(`at deploy: admin = sender, ${launch.supply} -> sender, mint-once = 1, registry claim ${registry || 'none'}`);
 if (!execute && !dryRun) process.exit(0);
@@ -159,7 +159,7 @@ check('admin slot', admin === senderHex, admin);
 const once = BigInt((await client.getContractStorage(token, BOING_TOKEN_MINT_ONCE_SLOT_HEX)).value);
 check('mint-once flag', once === 1n, String(once));
 const code = await client.getContractCode(token).catch(() => null);
-check('stored runtime == v2 template', code?.bytecode?.toLowerCase() === boingTokenBytecodeHex(2).toLowerCase(), `${code?.bytecode ? (code.bytecode.length - 2) / 2 : 0} bytes`);
+check('stored runtime == v4 template', code?.bytecode?.toLowerCase() === boingTokenBytecodeHex(4).toLowerCase(), `${code?.bytecode ? (code.bytecode.length - 2) / 2 : 0} bytes`);
 check('one transaction', nonceAfter - nonce === 1n, `${nonceAfter - nonce}`);
 if (registry) {
   const claimer = await readClaimer(client, registry, token);
