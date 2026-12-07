@@ -41,7 +41,7 @@ app.use('*', async (c, next) => {
   const frontendUrl = c.env.FRONTEND_URL || 'https://boing.finance';
   
   const allowedOrigins = env === 'production' 
-    ? [frontendUrl, 'https://boing.finance']
+    ? [frontendUrl, 'https://boing.finance', 'https://www.boing.finance']
     : env === 'staging'
     ? [frontendUrl, 'https://staging.boing.finance', ...LOCAL_ORIGINS]
     : [...LOCAL_ORIGINS, frontendUrl];
