@@ -94,6 +94,8 @@ function Overview() {
         <li>
           <B>Track:</B> <To to="/portfolio">Portfolio</To> shows your BOING, token balances and liquidity positions valued
           in BOING from the pools. <To to="/staking">Staking</To> shows network stake TVL and your bonded BOING.
+          <To to="/vesting">Vesting</To> shows vested BOING sent to you (such as quest rewards), when each step unlocks,
+          and lets you claim what has unlocked.
         </li>
         <li>
           <B>Move funds:</B> <To to="/bridge">Bridge</To> moves tokens between other chains through LI.FI today. A native
@@ -451,6 +453,11 @@ function PortfolioActivity() {
         <li>
           <To to="/staking">Staking</To>: network stake TVL from <code>chain_native.total_stake</code>, plus your bonded
           stake and pending unbond when connected. Bond / Unbond / Claim are signed in Boing Express for now.
+        </li>
+        <li>
+          <To to="/vesting">Vesting</To>: native vesting schedules (<code>boing_getVestingSchedule</code>) where you are the
+          beneficiary or the creator, found from <code>boing_getAccountTransactions</code>. Claim and create are signed in
+          Boing Express (0.1.28+). <code>/vesting?id=N</code> opens any schedule by number.
         </li>
         <li>
           <B>Transaction History</B> (settings menu): recent transactions tracked by the app.
