@@ -81,6 +81,7 @@ const REACT_APP_DEFAULTS = [
   'REACT_APP_BOING_NATIVE_DEX_VAULT_POOL_MAP_JSON',
   'REACT_APP_BOING_NATIVE_DEX_RESERVE_SAMPLE_MS',
   'REACT_APP_BOING_RPC_UNSIGNED_SIMULATE_METHOD',
+  'REACT_APP_BOING_REWARDS_RULES_URL',
   'REACT_APP_BOING_RPC_UNSIGNED_SIMULATE_STRICT_PROBE',
   'REACT_APP_BOING_LINKED_NFT_TOKEN_REGISTRY',
   'REACT_APP_BOING_NATIVE_VM_LINKED_NFT_TOKEN_REGISTRY',
@@ -170,7 +171,8 @@ export default defineConfig(({ mode }) => {
     port: 3000,
     proxy: {
       '/api/boing-rpc': {
-        target: 'https://testnet-rpc.boing.network',
+        // BOING_DEV_RPC_TARGET=http://127.0.0.1:8545 points local dev at your own node (e.g. a dev chain).
+        target: process.env.BOING_DEV_RPC_TARGET || 'https://testnet-rpc.boing.network',
         changeOrigin: true,
         secure: true,
         rewrite: () => '/',

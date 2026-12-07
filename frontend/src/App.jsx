@@ -55,6 +55,7 @@ function LiquidityRedirect() {
 const Pools = lazy(() => import('./pages/Pools'));
 const Portfolio = lazy(() => import('./pages/Portfolio'));
 const Staking = lazy(() => import('./pages/Staking'));
+const Vesting = lazy(() => import('./pages/Vesting'));
 const Bridge = lazy(() => import('./pages/Bridge'));
 const CreatePool = lazy(() => import('./pages/CreatePool'));
 const CreateToken = lazy(() => import('./pages/CreateToken'));
@@ -248,6 +249,7 @@ function PageTransitionRoutes() {
         <Route path="/create-token" element={<CreateToken />} />
         <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/staking" element={<Staking />} />
+        <Route path="/vesting" element={<Vesting />} />
         <Route path="/bridge" element={<Bridge />} />
         <Route path="/docs" element={<Docs />} />
         <Route path="/terms" element={<Terms />} />

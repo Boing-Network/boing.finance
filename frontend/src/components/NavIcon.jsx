@@ -161,6 +161,14 @@ export default function NavIcon({ icon, className = '', size = 18 }) {
           <path d="M8 12h8M12 8v8" />
         </svg>
       );
+    case 'vesting':
+      return (
+        <svg {...common}>
+          <rect x="5" y="10" width="14" height="10" rx="2" />
+          <path d="M8 10V7a4 4 0 018 0v3" />
+          <path d="M12 14v2.5" />
+        </svg>
+      );
     case 'points':
       return (
         <svg {...common}>
