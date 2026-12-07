@@ -34,7 +34,7 @@ NATIVE_DEX_INDEXER_LOG_SCAN_BLOCKS = "8000"
 
 [env.production.vars]
 REACT_APP_ENV = "production"
-REACT_APP_BACKEND_URL = "https://boing-api-prod.nico-chikuji.workers.dev"
+REACT_APP_BACKEND_URL = "https://api.boing.finance"
 # RPC upstream for the Pages Function proxy (/api/boing-rpc): the public testnet gateway.
 # The old Fly validator (boing-testnet-1.fly.dev) is retired and answers 503.
 BOING_TESTNET_RPC_URL = "https://testnet-rpc.boing.network"
@@ -50,7 +50,7 @@ preview_id = "f6c686292e544a868a3bbfa8c37cede6"
 [env.preview.vars]
 REACT_APP_ENV = "staging"
 # The boing-api-staging Worker was deleted; staging/preview builds use the production API.
-REACT_APP_BACKEND_URL = "https://boing-api-prod.nico-chikuji.workers.dev"
+REACT_APP_BACKEND_URL = "https://api.boing.finance"
 # RPC upstream for the Pages Function proxy (/api/boing-rpc): the public testnet gateway.
 # The old Fly validator (boing-testnet-1.fly.dev) is retired and answers 503.
 BOING_TESTNET_RPC_URL = "https://testnet-rpc.boing.network"

@@ -102,7 +102,7 @@ See **[docs/README.md](./docs/README.md)** for the full index.
 
 ```bash
 REACT_APP_ENV=production
-REACT_APP_BACKEND_URL=https://boing-api-prod.nico-chikuji.workers.dev
+REACT_APP_BACKEND_URL=https://api.boing.finance
 ```
 
 All `REACT_APP_*` values are public in the bundle.

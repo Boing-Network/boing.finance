@@ -2,18 +2,18 @@
 const config = {
   development: {
     // boing-api and boing-api-staging were deleted; boing-api-prod is the only deployed API Worker.
-    apiUrl: 'https://boing-api-prod.nico-chikuji.workers.dev/api',
-    workerUrl: 'https://boing-api-prod.nico-chikuji.workers.dev/api',
+    apiUrl: 'https://api.boing.finance/api',
+    workerUrl: 'https://api.boing.finance/api',
     environment: 'development'
   },
   staging: {
-    apiUrl: 'https://boing-api-prod.nico-chikuji.workers.dev/api',
-    workerUrl: 'https://boing-api-prod.nico-chikuji.workers.dev/api',
+    apiUrl: 'https://api.boing.finance/api',
+    workerUrl: 'https://api.boing.finance/api',
     environment: 'staging'
   },
   production: {
-    apiUrl: 'https://boing-api-prod.nico-chikuji.workers.dev/api',
-    workerUrl: 'https://boing-api-prod.nico-chikuji.workers.dev/api',
+    apiUrl: 'https://api.boing.finance/api',
+    workerUrl: 'https://api.boing.finance/api',
     environment: 'production'
   }
 };

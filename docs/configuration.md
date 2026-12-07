@@ -14,7 +14,7 @@ Set in Cloudflare Pages → Project → Settings → Environment Variables (or `
 
 - `REACT_APP_ENV=production` — primary flag (`development` | `staging` | `production`). CI `build:prod` / `build:staging` set this.
 - `REACT_APP_ENVIRONMENT` — optional **alias**; `frontend/vite.config.mjs` copies it to/from `REACT_APP_ENV` if only one is set.
-- `REACT_APP_BACKEND_URL=https://boing-api-prod.nico-chikuji.workers.dev`
+- `REACT_APP_BACKEND_URL=https://api.boing.finance`
 
 ## Optional API keys
 

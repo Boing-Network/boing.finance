@@ -22,7 +22,7 @@ NFT_MEDIA_BUDGET_GB = "50"
 LIFI_INTEGRATOR_FEE = "0.005"
 # LIFI_FEE_RECIPIENT = "0x..."
 # Worker URL for generating file URLs (auto-detected from request if not set)
-# WORKER_URL = "https://boing-api-prod.nico-chikuji.workers.dev"
+# WORKER_URL = "https://api.boing.finance"
 
 [env.production]
 name = "boing-api-prod"
@@ -46,7 +46,7 @@ binding = "AI"
 [env.production.vars]
 NODE_ENV = "production"
 FRONTEND_URL = "https://boing.finance"
-WORKER_URL = "https://boing-api-prod.nico-chikuji.workers.dev"
+WORKER_URL = "https://api.boing.finance"
 NFT_MEDIA_BUDGET_GB = "50"
 LIFI_INTEGRATOR_FEE = "0.005"
 # Set via `wrangler secret put` (do not commit values): LIFI_API_KEY,

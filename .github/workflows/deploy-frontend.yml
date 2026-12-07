@@ -101,7 +101,7 @@ jobs:
         run: node scripts/run-with-env-file.mjs env/github-build.production.env -- npm run build:prod
         env:
           REACT_APP_ENV: production
-          REACT_APP_BACKEND_URL: https://boing-api-prod.nico-chikuji.workers.dev
+          REACT_APP_BACKEND_URL: https://api.boing.finance
           REACT_APP_LIFI_FEE_RECIPIENT: ${{ secrets.LIFI_FEE_RECIPIENT }}
           REACT_APP_LIFI_FEE_RECIPIENT_SOL: ${{ secrets.LIFI_FEE_RECIPIENT_SOL }}
           REACT_APP_LIFI_FEE_RECIPIENT_BTC: ${{ secrets.LIFI_FEE_RECIPIENT_BTC }}
@@ -113,7 +113,7 @@ jobs:
         run: node scripts/run-with-env-file.mjs env/github-build.staging.env -- npm run build:staging
         env:
           REACT_APP_ENV: staging
-          REACT_APP_BACKEND_URL: https://boing-api-prod.nico-chikuji.workers.dev
+          REACT_APP_BACKEND_URL: https://api.boing.finance
           CI: false
 
       - name: Deploy to Cloudflare Pages (Production)

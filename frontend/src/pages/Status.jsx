@@ -9,13 +9,13 @@ const Status = () => {
   const checks = [
     {
       name: 'Public testnet RPC',
-      detail: 'https://testnet-rpc.boing.network/ (Cloudflare Worker gateway → Fly nodes)',
+      detail: 'https://testnet-rpc.boing.network/ (public gateway)',
       href: 'https://testnet-rpc.boing.network/',
     },
     {
       name: 'boing.finance API Worker',
       detail: 'Aggregator, analytics, and points routes on boing-api-prod',
-      href: 'https://boing-api-prod.nico-chikuji.workers.dev/api/aggregator/bridge-config',
+      href: 'https://api.boing.finance/api/aggregator/bridge-config',
     },
     {
       name: 'Native DEX directory Worker',
