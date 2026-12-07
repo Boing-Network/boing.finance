@@ -166,3 +166,15 @@ export function validateVestingTerms(f) {
   }
   return null;
 }
+
+/**
+ * Whether vesting transactions are accepted now. A transaction submitted now executes in the next
+ * block (head + 1), and the node refuses vesting payloads before `active_from_height`.
+ * @param {number | null | undefined} activeFromHeight `null` = vesting off on this node
+ * @param {number | null | undefined} headHeight `as_of_height` from `boing_getVestingSchedule`
+ */
+export function vestingActiveAt(activeFromHeight, headHeight) {
+  if (activeFromHeight == null) return false;
+  if (headHeight == null) return true;
+  return headHeight + 1 >= activeFromHeight;
+}

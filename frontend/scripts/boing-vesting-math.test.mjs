@@ -9,6 +9,7 @@ import {
   validateVestingTerms,
   vestingSteps,
   VESTING_MONTH_SECS,
+  vestingActiveAt,
 } from '../src/utils/boingVestingMath.js';
 
 test('schedule id from VestingCreate return_data (u64 LE)', () => {
@@ -70,4 +71,14 @@ test('cadence words and validation', () => {
   assert.match(validateVestingTerms({ ...ok, periodCount: 1201 }), /Steps/);
   assert.match(validateVestingTerms({ ...ok, amountLedger: '3' }), /too small/);
   assert.match(validateVestingTerms({ ...ok, firstUnlockTime: 1_800_000_000 + 21 * 31_556_952 }), /20 years/);
+});
+
+test('vesting activation compares the next block with active_from_height', () => {
+  assert.equal(vestingActiveAt(null, 100), false);
+  assert.equal(vestingActiveAt(177700, 150000), false);
+  assert.equal(vestingActiveAt(177700, 177698), false);
+  assert.equal(vestingActiveAt(177700, 177699), true);
+  assert.equal(vestingActiveAt(177700, 180000), true);
+  assert.equal(vestingActiveAt(0, 5), true);
+  assert.equal(vestingActiveAt(177700, null), true);
 });

@@ -656,8 +656,20 @@ export default function VestingBoingContent() {
               style={{ borderColor: 'rgba(250, 204, 21, 0.45)', backgroundColor: 'var(--bg-card)', ...muted }}
               data-testid="vesting-off-notice"
             >
-              <strong style={strong}>Vesting is not switched on for {net?.name || 'this network'} yet.</strong> It is on from
-              the first block on mainnet. Schedules will show here as soon as the network turns it on.
+              {status?.scheduled ? (
+                <>
+                  <strong style={strong}>
+                    Vesting turns on for {net?.name || 'this network'} at block {status.activeFromHeight.toLocaleString('en-US')}.
+                  </strong>{' '}
+                  The chain is at block {status.headHeight != null ? status.headHeight.toLocaleString('en-US') : '—'}. Until then the
+                  network refuses new schedules and claims. It is on from the first block on mainnet.
+                </>
+              ) : (
+                <>
+                  <strong style={strong}>Vesting is not switched on for {net?.name || 'this network'} yet.</strong> It is on from
+                  the first block on mainnet. Schedules will show here as soon as the network turns it on.
+                </>
+              )}
             </div>
           )}
           {statusError && (
@@ -841,7 +853,9 @@ export default function VestingBoingContent() {
                     onCreated={() => setTimeout(loadMine, 4000)}
                     disabledReason={
                       vestingOff || unsupported
-                        ? 'Vesting is not switched on for this network yet.'
+                        ? status?.scheduled
+                          ? `Vesting turns on at block ${status.activeFromHeight.toLocaleString('en-US')}.`
+                          : 'Vesting is not switched on for this network yet.'
                         : walletOutdated
                           ? 'Update Boing Express to create schedules here.'
                           : null
