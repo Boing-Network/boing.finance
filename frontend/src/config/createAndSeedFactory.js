@@ -48,6 +48,30 @@ export function getNativeDexDirectoryV2Hex() {
   return normalizeCreateAndSeedFactoryHex(readEnv('REACT_APP_BOING_NATIVE_DEX_DIRECTORY_V2'));
 }
 
+/**
+ * The one account the v2 factory accepts `create_pool` from (baked into its code; on mainnet beta the
+ * genesis treasury key). Optional: when set, Finance tells every other account that pools are created by
+ * the team instead of letting them sign a batch that can only fail.
+ */
+export function getPoolFactoryV2CreatorHex() {
+  return normalizeCreateAndSeedFactoryHex(readEnv('REACT_APP_BOING_NATIVE_POOL_FACTORY_V2_CREATOR'));
+}
+
+/**
+ * False only when the v2 factory and its creator are both configured and `account` is not the creator.
+ * Unset creator means unknown: let the chain decide.
+ */
+export function canAccountCreateV2Pool(account) {
+  if (!isPoolFactoryV2Configured()) return true;
+  const creator = getPoolFactoryV2CreatorHex();
+  if (!creator) return true;
+  return normalizeCreateAndSeedFactoryHex(account) === creator;
+}
+
+/** Shown to accounts that cannot create v2 pools. */
+export const POOL_CREATION_RESTRICTED_MESSAGE =
+  'New pools are created by the Boing team for now. You can add liquidity to any listed pool from the Pools page.';
+
 /** True when Create Pool can use the v2 factory (both ids published). */
 export function isPoolFactoryV2Configured() {
   return Boolean(getPoolFactoryV2Hex() && getNativeDexDirectoryV2Hex());

@@ -30,7 +30,11 @@ import { showDeployCelebration } from '../utils/deployCelebration';
 import { buildBoingExplorerAccountUrl, buildBoingExplorerTxUrl } from '../config/boingExplorerUrls';
 import { isBoingNativeAccountIdHex } from '../utils/boingWalletDiscovery';
 import { normalizeNativeVmTokenId32 } from '../services/nativeVmTokenRegistry';
-import { isOneShotCreatePoolConfigured } from '../config/createAndSeedFactory';
+import {
+  canAccountCreateV2Pool,
+  isOneShotCreatePoolConfigured,
+  POOL_CREATION_RESTRICTED_MESSAGE,
+} from '../config/createAndSeedFactory';
 
 const DEFAULT_POOL_PURPOSE = 'dapp';
 
@@ -323,6 +327,12 @@ export default function NativeBoingCreatePoolPanel() {
           : ' ask twice: deploy the pool, then one batch that binds tokens, seeds liquidity, and registers the pair.'}
       </p>
 
+      {isConnected && account && !canAccountCreateV2Pool(account) ? (
+        <div className="td-status td-status--info text-sm mb-4" data-testid="create-pool-restricted">
+          <p className="mb-0">{POOL_CREATION_RESTRICTED_MESSAGE}</p>
+        </div>
+      ) : null}
+
       {projectGateActive ? (
         <div className="mb-4">
           <CompanionLinkGate
@@ -452,6 +462,7 @@ export default function NativeBoingCreatePoolPanel() {
           disabled={
             busy ||
             deployBlocked ||
+            (Boolean(account) && !canAccountCreateV2Pool(account)) ||
             !tokenA ||
             !tokenB ||
             !amountABase ||
