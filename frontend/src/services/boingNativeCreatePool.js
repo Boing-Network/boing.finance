@@ -25,6 +25,8 @@ import {
   getCreateAndSeedFactoryHex,
   getNativeDexDirectoryV2Hex,
   getPoolFactoryV2Hex,
+  canAccountCreateV2Pool,
+  POOL_CREATION_RESTRICTED_MESSAGE,
 } from '../config/createAndSeedFactory';
 import { assertBetaCreatePoolAllowed, isMainnetBetaApp } from './mainnetBetaRails';
 
@@ -260,6 +262,9 @@ export async function createBoingNativeConstantProductPool({
   const factoryV2 = custody ? getPoolFactoryV2Hex() : '';
   const directoryV2 = custody ? getNativeDexDirectoryV2Hex() : '';
   if (factoryV2 && directoryV2) {
+    if (!canAccountCreateV2Pool(account)) {
+      return { ok: false, code: 'pool_creation_restricted', message: POOL_CREATION_RESTRICTED_MESSAGE };
+    }
     let poolHex = null;
     try {
       const built = buildCreatePoolV2OneShotBatchRequest({
