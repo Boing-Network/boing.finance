@@ -13,11 +13,11 @@ import {
   boingContractCallToExpressTx,
   discoverBoingCustodyPools,
   getBoingPoolState,
-  getBoingTokenAllowance,
   boingTxToExpressRequest,
   planBoingNativeSwap,
   quoteBoingCustodySwap,
 } from '@boing-network/boing-sdk';
+import { getBoingTokenAllowanceAuto } from './boingTokenBalanceAuto.js';
 import { WBOING_HEX, isNativeBoingId } from './boingSwapQuote.js';
 import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
 import { assertBetaSwapAllowed } from './mainnetBetaRails.js';
@@ -114,7 +114,7 @@ export async function executeCustodySwap(client, plan, o) {
       withBoingExpressDisplay(boingContractCallToExpressTx(plan.approveTx), o.approveDisplay),
       { waitForInclusion: true },
     );
-    const now = await getBoingTokenAllowance(client, plan.hop.tokenInHex, o.senderHex, routerHex);
+    const now = await getBoingTokenAllowanceAuto(client, plan.hop.tokenInHex, o.senderHex, routerHex);
     if (now < plan.amountIn) throw new Error(`Approval not visible yet (allowance ${now} < ${plan.amountIn}); retry in a moment.`);
     set(CUSTODY_APPROVAL.APPROVED);
   }

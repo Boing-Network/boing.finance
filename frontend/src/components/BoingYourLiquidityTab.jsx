@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { getBoingTokenBalance } from '@boing-network/boing-sdk';
+import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.js';
 import { useWallet } from '../contexts/WalletContext';
 import { BOING_NATIVE_L1_CHAIN_ID } from '../config/networks';
 import { boingExpressContractCallSignSimulateSubmit } from '../services/boingExpressNativeTx';
@@ -121,7 +121,7 @@ function AddLiquidityPanel({ pools, initialCard, onDone, onCancel }) {
     const balanceOf = async (t) =>
       isNativeBoingId(t)
         ? BigInt((await client.getAccount(account))?.balance ?? 0) // native BOING: account balance (base units)
-        : getBoingTokenBalance(client, t, account);
+        : getBoingTokenBalanceAuto(client, t, account);
     Promise.all([tokA, tokB].filter(Boolean).map(async (t) => [norm(t), await balanceOf(t).catch(() => null)])).then(
       (rows) => !off && setBalances(Object.fromEntries(rows))
     );

@@ -26,18 +26,52 @@ import {
   word,
 } from './boingDeployInit.js';
 import {
+  assertBoingTokenDeployable,
   boingTokenBytecodeHex,
   buildContractDeployMetaTx,
   bytesToHex,
   encodeReferenceMintFirstCalldata,
   predictNonceDerivedContractAddress,
+  recommendedBoingTokenVersion,
+  REF_FUNGIBLE_V5_BALANCE_TAG,
   REFERENCE_FUNGIBLE_BALANCE_XOR,
   validateBoingTokenMetadata,
   validateHex32,
 } from '@boing-network/boing-sdk';
 
-/** Template version deployed for new tokens: v4 (v2 storage layout and selectors, strict failures). */
+/**
+ * Template version deployed for new tokens before the Blake3 opcode is live: v4 (v2 storage layout and
+ * selectors, strict failures). v4 keys balances as `holder ^ mask`, which lets a crafted transfer forge an
+ * allowance (GHSA-rc7f-6m44-f4j9), so once Blake3 is active the launch deploys v5 instead
+ * ({@link boingTokenLaunchVersion}). v5 has the same selectors, admin and mint-once slots, with hashed
+ * balance and allowance keys.
+ */
 export const BOING_TOKEN_V2_VERSION = 4;
+/** Hashed-key template deployed once the Blake3 opcode is active. */
+export const BOING_TOKEN_V5_VERSION = 5;
+
+/**
+ * Version to launch: 5 when `boing_getNetworkInfo` says the Blake3 opcode is active at the head, else 4.
+ * @param {{ blake3_opcode_activation_height?: number | string | null, head_height?: number | string | null } | null | undefined} networkInfo
+ * @returns {4 | 5}
+ */
+export function boingTokenLaunchVersion(networkInfo) {
+  const act = networkInfo?.blake3_opcode_activation_height;
+  const head = networkInfo?.head_height;
+  if (act == null || head == null) return BOING_TOKEN_V2_VERSION;
+  try {
+    return recommendedBoingTokenVersion(BigInt(act), BigInt(head)) === 5 ? BOING_TOKEN_V5_VERSION : BOING_TOKEN_V2_VERSION;
+  } catch {
+    return BOING_TOKEN_V2_VERSION;
+  }
+}
+
+function launchVersion(v) {
+  const version = v == null ? BOING_TOKEN_V2_VERSION : Number(v);
+  if (version !== 4 && version !== 5) throw new Error('token launch version must be 4 or 5');
+  assertBoingTokenDeployable(version);
+  return version;
+}
 /** v2 balances are whole units. */
 export const BOING_TOKEN_V2_DECIMALS = 0;
 export const BOING_TOKEN_V2_PURPOSE = 'token';
@@ -67,9 +101,9 @@ export const BOING_TOKEN_V2_SECURITY = Object.freeze({
   renounceOwnership: true,
 });
 
-/** v4 template bytecode from boing-sdk (ignores any env override, so the deploy is always v4). */
-export function boingTokenV2BytecodeHex() {
-  return boingTokenBytecodeHex(BOING_TOKEN_V2_VERSION);
+/** Template bytecode from boing-sdk: v4 by default, or v5 (ignores any env override). */
+export function boingTokenV2BytecodeHex(version = BOING_TOKEN_V2_VERSION) {
+  return boingTokenBytecodeHex(launchVersion(version));
 }
 
 /**
@@ -91,14 +125,14 @@ export function parseBoingTokenV2Supply(raw) {
  * Express `contract_deploy_meta` for the v4 template (no nonce).
  * @param {{ name: string, symbol: string, purpose?: string, descriptionHashHex?: string, bytecodeHexOverride?: string }} input
  */
-export function buildBoingTokenV2DeployMetaTx({ name, symbol, purpose, descriptionHashHex, bytecodeHexOverride }) {
+export function buildBoingTokenV2DeployMetaTx({ name, symbol, purpose, descriptionHashHex, bytecodeHexOverride, version }) {
   const n = String(name ?? '').trim();
   const sym = String(symbol ?? '').trim().toUpperCase();
   if (!n || !sym) throw new Error('Token name and symbol are required.');
   validateBoingTokenMetadata(n, sym);
   const override = String(bytecodeHexOverride ?? '').trim();
   return buildContractDeployMetaTx({
-    bytecodeHex: override || boingTokenV2BytecodeHex(),
+    bytecodeHex: override || boingTokenV2BytecodeHex(version),
     assetName: n,
     assetSymbol: sym,
     purposeCategory: purpose || BOING_TOKEN_V2_PURPOSE,
@@ -145,9 +179,13 @@ export function buildBoingTokenV2LaunchTx(input) {
       : input.feeAmount != null
         ? BigInt(input.feeAmount)
         : 0n;
+  const runtimeHexOverride = String(input.runtimeHexOverride ?? '').trim() || undefined;
+  // A custom runtime keeps the v1/v2 storage layout the XOR init writes.
+  const version = runtimeHexOverride ? BOING_TOKEN_V2_VERSION : launchVersion(input.version);
   const bytecode = buildBoingTokenV2MintAtDeployBytecodeHex({
     supply,
-    runtimeHex: String(input.runtimeHexOverride ?? '').trim() || undefined,
+    version,
+    runtimeHex: runtimeHexOverride,
     claimRegistryHex: input.claimRegistryHex || null,
     feeRecipientHex,
     feeAmount,
@@ -159,6 +197,7 @@ export function buildBoingTokenV2LaunchTx(input) {
   return {
     tokenHex,
     supply,
+    version,
     deployTx,
     feeMintedAtDeploy: Boolean(feeRecipientHex && feeAmount > 0n),
     feeAmount,
@@ -172,7 +211,9 @@ export function buildBoingTokenV2LaunchTx(input) {
  *   admin slot      = deployer          (same slot the v2 lazy-admin prologue checks)
  *   balance[deployer] = supply          (v1/v2 balance slot: holder ^ REF_FUNGIBLE_BALANCE_XOR)
  *   mint-once flag  = 1                 (so `mint_first` is already spent)
- * then RETURNs the unchanged v4 runtime, which becomes the contract code. One transaction, so there
+ * then RETURNs the unchanged v4 runtime, which becomes the contract code. For v5 the balance slot is
+ * `BLAKE3(pad32("BOING_REF_FUNGIBLE_BAL_V5") || holder)`, computed in the init with the Blake3 opcode
+ * (same sequence as boing-execution `emit_hashed_account_key_raw`); admin and mint-once slots are the same. One transaction, so there
  * is no moment where the token exists without an admin and anyone else could call it first.
  * Same init mechanism as the secured fungible template (boing-sdk referenceFungibleSecuredDeployBytecode);
  * no VM change. Storage layout: boing.network crates/boing-execution/src/reference_token.rs
@@ -184,18 +225,26 @@ export const BOING_TOKEN_ADMIN_SLOT_HEX = `0x${'00'.repeat(31)}f0`;
 /** v1/v2 reference fungible mint-once slot (`ref_fungible_mint_once_key`). */
 export const BOING_TOKEN_MINT_ONCE_SLOT_HEX = `0x${'00'.repeat(31)}f1`;
 export { BOING_DEPLOY_INIT_MARKER };
+/** `pad32("BOING_REF_FUNGIBLE_BAL_V5")`: the v5 balance-mapping tag word. */
+export const BOING_TOKEN_V5_BALANCE_TAG_WORD = (() => {
+  const out = new Uint8Array(32);
+  out.set(new TextEncoder().encode(REF_FUNGIBLE_V5_BALANCE_TAG));
+  return out;
+})();
 
 /**
  * `0xFD || init` deploy bytecode: v4 runtime with supply minted at deploy.
  * When `feeRecipientHex` + `feeAmount` are set, credits `supply - fee` to the deployer and `fee` to
  * the treasury in the same init (one Express approval; no post-create transfer).
  * With `claimRegistryHex` the init also calls the linked NFT↔token registry v2 `claim_self(deployer)`.
- * @param {{ supply: unknown, runtimeHex?: string, balanceXorMask?: Uint8Array, claimRegistryHex?: string | null,
+ * `version: 5` deploys the v5 runtime and writes hashed balance slots (needs the Blake3 opcode).
+ * @param {{ supply: unknown, version?: 4 | 5, runtimeHex?: string, balanceXorMask?: Uint8Array, claimRegistryHex?: string | null,
  *   feeRecipientHex?: string | null, feeAmount?: bigint }} input
  * @returns {`0x${string}`}
  */
 export function buildBoingTokenV2MintAtDeployBytecodeHex({
   supply,
+  version,
   runtimeHex,
   balanceXorMask,
   claimRegistryHex = null,
@@ -213,27 +262,47 @@ export function buildBoingTokenV2MintAtDeployBytecodeHex({
     fee = 0n;
   }
   const creatorAmount = amount - fee;
-  const runtime = runtimeBytesForInit(runtimeHex || boingTokenV2BytecodeHex());
+  const v = launchVersion(version);
+  if (v === BOING_TOKEN_V5_VERSION && (runtimeHex || balanceXorMask)) {
+    throw new Error('v5 launch uses the bundled v5 runtime and hashed balance keys; no runtime or mask override');
+  }
+  const runtime = runtimeBytesForInit(runtimeHex || boingTokenV2BytecodeHex(v));
   const mask = balanceXorMask || REFERENCE_FUNGIBLE_BALANCE_XOR;
   if (!(mask instanceof Uint8Array) || mask.length !== 32) throw new Error('balance XOR mask must be 32 bytes');
   const w = initWriter();
+  /** Stack: [... holder] -> [... key]. */
+  const balanceKey = (pushHolder) => {
+    pushHolder();
+    if (v === BOING_TOKEN_V5_VERSION) {
+      // mem[32..64] = holder; mem[0..32] = tag; key = BLAKE3(mem[0..64])
+      w.push32(word(32n));
+      w.op(OP.MSTORE);
+      w.push32(BOING_TOKEN_V5_BALANCE_TAG_WORD);
+      w.push32(word(0n));
+      w.op(OP.MSTORE);
+      w.push32(word(64n));
+      w.push32(word(0n));
+      w.op(OP.BLAKE3);
+    } else {
+      w.push32(mask);
+      w.op(OP.XOR);
+    }
+  };
   // admin = CALLER
   w.op(OP.CALLER);
   w.push32(hexToU8(BOING_TOKEN_ADMIN_SLOT_HEX));
   w.op(OP.SSTORE);
-  // balance[CALLER ^ mask] = creatorAmount (full supply when no fee)
+  // balance[CALLER] = creatorAmount (full supply when no fee)
   if (creatorAmount > 0n) {
     w.push32(word(creatorAmount));
-    w.op(OP.CALLER);
-    w.push32(mask);
-    w.op(OP.XOR, OP.SSTORE);
+    balanceKey(() => w.op(OP.CALLER));
+    w.op(OP.SSTORE);
   }
-  // balance[treasury ^ mask] = fee
+  // balance[treasury] = fee
   if (fee > 0n && feeTo) {
     w.push32(word(fee));
-    w.push32(hexToU8(feeTo));
-    w.push32(mask);
-    w.op(OP.XOR, OP.SSTORE);
+    balanceKey(() => w.push32(hexToU8(feeTo)));
+    w.op(OP.SSTORE);
   }
   // mint-once = 1
   w.push32(word(1n));

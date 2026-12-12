@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
-import { boingPoolBytecodeHex, getBoingTokenBalance, isBoingTestnetChainId } from '@boing-network/boing-sdk';
+import { boingPoolBytecodeHex, isBoingTestnetChainId } from '@boing-network/boing-sdk';
+import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.js';
 import {
   BOING_DECIMALS,
   formatTokenAmount,
@@ -157,7 +158,7 @@ export default function NativeBoingCreatePoolPanel() {
       if (isNativeBoingId(id)) {
         return BigInt((await client.getAccount(account))?.balance ?? 0);
       }
-      return getBoingTokenBalance(client, id, account);
+      return getBoingTokenBalanceAuto(client, id, account);
     };
     Promise.all(
       ids.map(async (id) => {

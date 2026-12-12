@@ -1,6 +1,7 @@
 import { boingJsonRpc, normalizeBoingFaucetAccountHex } from './boingTestnetRpc';
 import { getSharedBoingClient } from './boingNativeDexClient';
 import { ledgerDecimalsAt } from '../utils/boingNativeAmount';
+import { boingTokenLaunchVersion } from './boingTokenV2Launch';
 
 /**
  * Normalize arbitrary hex for Boing RPC (0x + lowercase, even length).
@@ -17,6 +18,20 @@ export function normalizeBoingRpcHex(input) {
     throw new Error('Invalid hex: use even-length hex digits (optional 0x prefix)');
   }
   return `0x${body.toLowerCase()}`;
+}
+
+/**
+ * Reference token version the launch should deploy: 5 (hashed balance keys) once `boing_getNetworkInfo`
+ * reports the Blake3 opcode active at the head, else 4. Falls back to 4 when the node can't be read.
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<4 | 5>}
+ */
+export async function fetchBoingTokenLaunchVersion(options = {}) {
+  try {
+    return boingTokenLaunchVersion(await boingJsonRpc('boing_getNetworkInfo', [], options));
+  } catch {
+    return 4;
+  }
 }
 
 /**

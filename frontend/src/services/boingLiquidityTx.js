@@ -223,9 +223,9 @@ import {
   encodeReferenceApproveCalldata,
   encodeWboingDepositCalldata,
   encodeWboingWithdrawAllCalldata,
-  getBoingTokenAllowance,
   hexToBytes,
 } from '@boing-network/boing-sdk';
+import { getBoingTokenAllowanceAuto } from './boingTokenBalanceAuto.js';
 import { WBOING_HEX, isNativeBoingId } from './boingSwapQuote.js';
 import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
 import { assertBetaAddLiquidityAllowed } from './mainnetBetaRails.js';
@@ -254,7 +254,7 @@ export async function executeAddLiquidity(client, p) {
     [p.tokenBHex, p.amountB, 'b'],
   ];
   for (const [token, amount, side] of legs) {
-    const have = await getBoingTokenAllowance(client, token, p.senderHex, p.poolHex);
+    const have = await getBoingTokenAllowanceAuto(client, token, p.senderHex, p.poolHex);
     if (have >= amount) continue;
     p.onState?.(`approve_${side}`);
     const tx = buildBoingTokenApproveTransaction({ nonce: 0n, senderHex: p.senderHex, tokenHex: token, toHex: p.poolHex, amount });

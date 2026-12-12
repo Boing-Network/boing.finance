@@ -10,11 +10,10 @@ import {
   getBoingLpVaultV2Shares,
   getBoingLpVaultV2State,
   getBoingPoolState,
-  getBoingTokenAllowance,
-  getBoingTokenBalance,
   quoteBoingLpVaultV2Deposit,
   quoteBoingLpVaultV2Withdraw,
 } from '@boing-network/boing-sdk';
+import { getBoingTokenAllowanceAuto, getBoingTokenBalanceAuto } from './boingTokenBalanceAuto.js';
 
 export const LP_VAULT_V2_HEX =
   (typeof process !== 'undefined' && process.env?.REACT_APP_BOING_LP_VAULT_V2?.trim()) || CANONICAL_BOING_TESTNET_LP_VAULT_V2_HEX;
@@ -28,10 +27,10 @@ export async function loadLpVaultV2(client, holderHex, vaultHex = LP_VAULT_V2_HE
   if (holderHex) {
     const [shares, balA, balB, allowA, allowB] = await Promise.all([
       getBoingLpVaultV2Shares(client, vaultHex, holderHex),
-      getBoingTokenBalance(client, vault.tokenAHex, holderHex),
-      getBoingTokenBalance(client, vault.tokenBHex, holderHex),
-      getBoingTokenAllowance(client, vault.tokenAHex, holderHex, vaultHex),
-      getBoingTokenAllowance(client, vault.tokenBHex, holderHex, vaultHex),
+      getBoingTokenBalanceAuto(client, vault.tokenAHex, holderHex),
+      getBoingTokenBalanceAuto(client, vault.tokenBHex, holderHex),
+      getBoingTokenAllowanceAuto(client, vault.tokenAHex, holderHex, vaultHex),
+      getBoingTokenAllowanceAuto(client, vault.tokenBHex, holderHex, vaultHex),
     ]);
     out.holder = { shares, balA, balB, allowA, allowB };
   }

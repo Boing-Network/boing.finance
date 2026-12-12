@@ -5,10 +5,13 @@ import {
   buildBoingTokenDeployTransaction,
   buildLinkedNftTokenClaimSelfInitSnippetHex,
   bytesToHex,
+  fungibleV5BalanceStorageKeyHex,
   predictNonceDerivedContractAddress,
   resolveReferenceFungibleSecuredTemplateBytecodeHex,
 } from '@boing-network/boing-sdk';
 import {
+  BOING_TOKEN_V5_BALANCE_TAG_WORD,
+  boingTokenLaunchVersion,
   BOING_TOKEN_V2_DECIMALS,
   BOING_TOKEN_V2_SECURITY,
   BOING_TOKEN_V2_UNSUPPORTED_SECURITY,
@@ -72,7 +75,7 @@ test('launch: ONE deploy tx at nonce n with the nonce-derived address; supply, a
   const r = buildBoingTokenV2LaunchTx({ senderHex: ME, nonce: '41', name: 'Launch', symbol: 'lch', supply: '1,000,000', claimRegistryHex: REG });
   assert.deepEqual(
     Object.keys(r).sort(),
-    ['deployTx', 'feeAmount', 'feeMintedAtDeploy', 'feeRecipientHex', 'supply', 'tokenHex'],
+    ['deployTx', 'feeAmount', 'feeMintedAtDeploy', 'feeRecipientHex', 'supply', 'tokenHex', 'version'],
     'no separate mint transaction',
   );
   assert.equal(r.feeMintedAtDeploy, false);
@@ -125,4 +128,39 @@ test('v2 facts the deploy form relies on', () => {
     assert.ok(BOING_TOKEN_V2_UNSUPPORTED_SECURITY.includes(k), k);
   }
   assert.ok(!BOING_TOKEN_V2_UNSUPPORTED_SECURITY.includes('renounceMint'));
+});
+
+test('launch version: v5 once Blake3 is active at the head, else v4', () => {
+  assert.equal(boingTokenLaunchVersion({ blake3_opcode_activation_height: 260000, head_height: 260000 }), 5);
+  assert.equal(boingTokenLaunchVersion({ blake3_opcode_activation_height: 260000, head_height: 259999 }), 4);
+  assert.equal(boingTokenLaunchVersion({ blake3_opcode_activation_height: null, head_height: 999999 }), 4);
+  assert.equal(boingTokenLaunchVersion(null), 4);
+  assert.equal(boingTokenLaunchVersion({ blake3_opcode_activation_height: 'x', head_height: 1 }), 4);
+});
+
+test('v5 launch: v5 runtime, hashed balance slots computed with BLAKE3 in the init; v4 stays the default', () => {
+  const FEE_TO = '0x' + '77'.repeat(32);
+  const r = buildBoingTokenV2LaunchTx({ senderHex: ME, nonce: 3, name: 'Five', symbol: 'fiv', supply: 1000, version: 5, feeRecipientHex: FEE_TO, feeAmount: 30n });
+  assert.equal(r.version, 5);
+  const code = r.deployTx.bytecode.toLowerCase();
+  assert.equal(code, buildBoingTokenV2MintAtDeployBytecodeHex({ supply: 1000n, version: 5, feeRecipientHex: FEE_TO, feeAmount: 30n }));
+  // Stored code is the v5 runtime.
+  const runtime = boingTokenBytecodeHex(5).slice(2);
+  assert.ok(code.includes(`7f${runtime.slice(0, 64)}7f${'00'.repeat(32)}52`), 'v5 runtime copy present');
+  // The creator's slot: value, CALLER, MSTORE(32), MSTORE(0, tag), BLAKE3(0, 64), SSTORE.
+  const tag = bytesToHex(BOING_TOKEN_V5_BALANCE_TAG_WORD).slice(2);
+  const hashKey = `7f${word(32)}52` + `7f${tag}7f${word(0)}52` + `7f${word(64)}7f${word(0)}20` + '55';
+  assert.ok(code.includes(`7f${word(970)}33${hashKey}`), 'creator balance at the hashed key');
+  assert.ok(code.includes(`7f${word(30)}7f${'77'.repeat(32)}${hashKey}`), 'fee balance at the hashed key');
+  assert.ok(!code.includes('18' + '55'), 'no XOR-keyed balance write');
+  assert.equal(tag, Buffer.from('BOING_REF_FUNGIBLE_BAL_V5').toString('hex').padEnd(64, '0'));
+  // The init hashes pad32(tag) || holder, which is what the SDK key helper computes (executed against the
+  // Rust VM during review: balance at fungibleV5BalanceStorageKeyHex(creator), admin and mint-once set).
+  assert.match(fungibleV5BalanceStorageKeyHex(ME), /^0x[0-9a-f]{64}$/);
+  // Defaults and guards.
+  assert.equal(buildBoingTokenV2LaunchTx({ senderHex: ME, nonce: 3, name: 'A', symbol: 'B', supply: 1 }).version, 4);
+  assert.equal(buildBoingTokenV2LaunchTx({ senderHex: ME, nonce: 3, name: 'A', symbol: 'B', supply: 1, version: 5, runtimeHexOverride: boingTokenBytecodeHex(4) }).version, 4, 'custom runtime keeps the XOR init');
+  assert.throws(() => buildBoingTokenV2MintAtDeployBytecodeHex({ supply: 1n, version: 5, runtimeHex: boingTokenBytecodeHex(4) }), /no runtime or mask override/);
+  assert.throws(() => buildBoingTokenV2MintAtDeployBytecodeHex({ supply: 1n, version: 3 }), /must be 4 or 5/);
+  assert.equal(boingTokenV2BytecodeHex(5), boingTokenBytecodeHex(5));
 });
