@@ -1,5 +1,6 @@
 /**
- * Create a Boing Network fungible token (reference template v4, v2 storage layout) via Boing Express.
+ * Create a Boing Network fungible token via Boing Express: reference template v5 (hashed balance keys)
+ * once the Blake3 opcode is active, else v4 (v2 storage layout). Both share selectors and slots.
  *
  * One transaction: mint-at-deploy init sets admin = deployer, credits the whole supply,
  * marks mint_first used, and (when configured) claims the token in the linked NFT↔token registry.
@@ -30,7 +31,7 @@ import {
   pickExpressProviderForDeploy,
   preflightBoingLaunchInput,
 } from './boingNativeLaunchWizardDeploy';
-import { submitBoingSignedTransaction } from './boingNativeVm';
+import { fetchBoingTokenLaunchVersion, submitBoingSignedTransaction } from './boingNativeVm';
 import { normalizeBoingFaucetAccountHex } from './boingTestnetRpc';
 import { buildBoingTokenV2LaunchTx, parseBoingTokenV2Supply } from './boingTokenV2Launch';
 import { resolveLinkedNftTokenClaimRegistryHex } from './linkedNftTokenRegistry';
@@ -192,10 +193,11 @@ export async function createBoingNativeToken({
   const claimRegistryHex = resolveLinkedNftTokenClaimRegistryHex();
   let launch;
   try {
-    const nonce = await fetchBoingAccountNonceString(sender);
+    const [nonce, version] = await Promise.all([fetchBoingAccountNonceString(sender), fetchBoingTokenLaunchVersion()]);
     launch = buildBoingTokenV2LaunchTx({
       senderHex: sender,
       nonce,
+      version,
       name: input.name,
       symbol: input.symbol,
       supply: supplyBn,

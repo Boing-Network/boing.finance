@@ -15,6 +15,8 @@ import { buildLinkedNftTokenClaimSelfInitSnippetHex, validateHex32 } from '@boin
 export const OP = Object.freeze({
   STOP: 0x00,
   XOR: 0x18,
+  /** Pops offset then size; pushes BLAKE3(memory[offset..offset+size]). Live from the Blake3 activation height. */
+  BLAKE3: 0x20,
   CALLER: 0x33,
   MSTORE: 0x52,
   SSTORE: 0x55,

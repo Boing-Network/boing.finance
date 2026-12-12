@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getBoingTokenBalance } from '@boing-network/boing-sdk';
+import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.js';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../contexts/WalletContext';
 import { useBoingNativeDexIntegration } from '../contexts/BoingNativeDexIntegrationContext';
@@ -276,7 +276,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
             const acct = await client.getAccount(account);
             next[t.id] = BigInt(acct?.balance ?? 0);
           } else {
-            next[t.id] = await getBoingTokenBalance(client, t.id, account);
+            next[t.id] = await getBoingTokenBalanceAuto(client, t.id, account);
           }
         } catch {
           next[t.id] = null;
