@@ -30,13 +30,16 @@ export function boingTokenBalanceLayoutOfCode(codeHex) {
 
 const layoutCache = new Map();
 
-/** Layout of the token at `tokenHex` (cached: installed code never changes). A failed read is not cached. */
+/** Layout of the token at `tokenHex` (cached: installed code never changes). A failed read or an address without code is not cached. */
 export async function boingTokenBalanceLayout(client, tokenHex) {
   const id = validateHex32(tokenHex).toLowerCase();
   if (layoutCache.has(id)) return layoutCache.get(id);
   const code = await client.getContractCode(id);
   const layout = boingTokenBalanceLayoutOfCode(code?.bytecode);
-  layoutCache.set(id, layout);
+  // No code yet (deploy not included, or a lagging RPC node): don't pin the XOR layout. A cached
+  // 'xor' for a v5 token reads allowances at the wrong slot, so the custody swap stays stuck on
+  // "Approval not visible yet" until reload.
+  if (bare(code?.bytecode)) layoutCache.set(id, layout);
   return layout;
 }
 

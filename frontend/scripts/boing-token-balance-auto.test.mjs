@@ -64,3 +64,16 @@ test('balances and allowances are read at the right key, with code cached per to
   assert.equal(await getBoingTokenBalanceAuto(c, V5, ME), 55n);
   assert.equal(c.calls.code, 3);
 });
+
+test('an address without code is not cached as the XOR layout', async () => {
+  clearBoingTokenBalanceLayoutCache();
+  let deployed = false;
+  const c = fakeClient();
+  const inner = c.getContractCode.bind(c);
+  // v5 token whose deploy is not visible on this RPC node yet.
+  c.getContractCode = async (id) => (id === V5 && !deployed ? null : inner(id));
+  assert.equal(await getBoingTokenAllowanceAuto(c, V5, ME, SPENDER), 0n);
+  deployed = true;
+  assert.equal(await getBoingTokenAllowanceAuto(c, V5, ME, SPENDER), 8n);
+  assert.equal(await getBoingTokenBalanceAuto(c, V5, ME), 55n);
+});
