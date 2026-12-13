@@ -192,3 +192,42 @@ export function parseKeyList(text) {
     .map((l) => l.replace(/#.*/, '').trim())
     .filter(Boolean);
 }
+
+/**
+ * True when `got` (a log from a receipt fetched through another Base RPC) is the same event as
+ * `want` (the log the relayer is about to sign for): same block, tx, position, emitter, topics and
+ * data. Used to cross-check burns, so one lying RPC can't get a claim signed.
+ */
+export function sameLog(want, got) {
+  if (!want || !got) return false;
+  const eqHex = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+  const topicsA = want.topics || [];
+  const topicsB = got.topics || [];
+  return (
+    eqHex(want.address, got.address) &&
+    eqHex(want.blockHash, got.blockHash) &&
+    eqHex(want.transactionHash, got.transactionHash) &&
+    Number(want.blockNumber) === Number(got.blockNumber) &&
+    Number(want.index) === Number(got.index) &&
+    eqHex(want.data, got.data) &&
+    topicsA.length === topicsB.length &&
+    topicsA.every((t, i) => eqHex(t, topicsB[i]))
+  );
+}
+
+/**
+ * Before a claim is signed: the burn must be recorded by the vault on the primary RPC, and every
+ * verifier (an independent Base RPC: `{ url, provider, vault }`) must return a successful receipt
+ * holding the same log, final by `safeHead(provider)`, with `burnRecorded` true. Throws otherwise.
+ */
+export async function confirmBurnOnChain({ log, burnId, tag, vault, verifiers, safeHead }) {
+  if (!(await vault.burnRecorded(burnId))) throw new Error(`${tag}: vault.burnRecorded is false on BASE_RPC; NOT signed`);
+  for (const v of verifiers) {
+    const rc = await v.provider.getTransactionReceipt(log.transactionHash);
+    if (!rc || rc.status !== 1) throw new Error(`${tag}: ${v.url} has no successful receipt for ${log.transactionHash}; NOT signed`);
+    if (!(rc.logs || []).some((x) => sameLog(log, x))) throw new Error(`${tag}: ${v.url} does not show this burn log; NOT signed`);
+    const fin = await safeHead(v.provider);
+    if (rc.blockNumber > fin) throw new Error(`${tag}: block ${rc.blockNumber} not final on ${v.url} yet (at ${fin})`);
+    if (!(await v.vault.burnRecorded(burnId))) throw new Error(`${tag}: vault.burnRecorded is false on ${v.url}; NOT signed`);
+  }
+}

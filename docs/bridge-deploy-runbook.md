@@ -35,6 +35,9 @@ boing.network `docs/BOING-BASE-BRIDGE.md`.*
 - Node.js 20 or newer.
 - A Base Sepolia RPC URL. The public `https://sepolia.base.org` works for a deploy; for the relayer an
   Alchemy / Infura / QuickNode Base Sepolia URL is steadier (it polls `eth_getLogs`).
+- For the relayer, a **second, independent** Base Sepolia RPC from another provider (`BASE_VERIFY_RPCS`).
+  The relayer signs Boing escrow unlocks for the burns Base reports, so it confirms every burn on that
+  second provider first. Without one (and without your own Base node) it signs no claims.
 - About 0.02 Base Sepolia ETH for the deployer and 0.01 for the attestor (it pays gas for mints). Any
   Base Sepolia faucet works.
 
@@ -117,7 +120,7 @@ read -rs PW && printf '%s\n' "$PW" > ~/.boing-bridge/attestor.password && unset 
 # The validator's Ed25519 key (the same 32-byte hex the node uses as BOING_VALIDATOR_KEY):
 cp /path/to/validator.key ~/.boing-bridge/validator-ed25519.key
 chmod 600 ~/.boing-bridge/*
-cp relayer.env.example relayer.env    # fill in BRIDGE_VAULT, BASE_RPC, BASE_START_BLOCK, key paths
+cp relayer.env.example relayer.env    # fill in BRIDGE_VAULT, BASE_RPC, BASE_VERIFY_RPCS, BASE_START_BLOCK, key paths
 ```
 
 Copy the attestor keystore file (`~/.foundry/keystores/boing-bridge-attestor`) to the server if you

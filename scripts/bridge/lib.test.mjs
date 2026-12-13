@@ -4,7 +4,7 @@ import * as ed from '@noble/ed25519';
 import { sha512 } from '@noble/hashes/sha512';
 import {
   bytesToHex, hexToBytes, burnSignableHash, encodeAttestationEvidence, bridgeEscrowAccount,
-  claimIdFromBurn, feeSplit, pairedBaseChainId, lockFromBlockTx, u128le, parseKeyList,
+  claimIdFromBurn, feeSplit, pairedBaseChainId, lockFromBlockTx, u128le, parseKeyList, sameLog, confirmBurnOnChain,
 } from './lib.mjs';
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
@@ -60,4 +60,45 @@ test('lockFromBlockTx reads the receipt and refuses mismatches', () => {
 
 test('parseKeyList skips comments and blanks', () => {
   assert.deepEqual(parseKeyList('# validator\n0xaa\n\n0xbb, 0xcc # x'), ['0xaa', '0xbb', '0xcc']);
+});
+
+test('sameLog matches only the identical event from another RPC', () => {
+  const log = {
+    address: '0x00000000000000000000000000000000000000aA', blockHash: '0x' + '11'.repeat(32),
+    transactionHash: '0x' + '22'.repeat(32), blockNumber: 7, index: 3, data: '0xabcd',
+    topics: ['0x' + '33'.repeat(32), '0x' + '44'.repeat(32)],
+  };
+  assert.equal(sameLog(log, { ...log, address: log.address.toLowerCase() }), true);
+  assert.equal(sameLog(log, { ...log, data: '0xabce' }), false);
+  assert.equal(sameLog(log, { ...log, index: 4 }), false);
+  assert.equal(sameLog(log, { ...log, blockHash: '0x' + '12'.repeat(32) }), false);
+  assert.equal(sameLog(log, { ...log, address: '0x00000000000000000000000000000000000000bb' }), false);
+  assert.equal(sameLog(log, { ...log, topics: [log.topics[0]] }), false);
+  assert.equal(sameLog(log, null), false);
+});
+
+test('confirmBurnOnChain refuses a burn any verifier cannot see', async () => {
+  const log = {
+    address: '0x00000000000000000000000000000000000000aa', blockHash: '0x' + '11'.repeat(32),
+    transactionHash: '0x' + '22'.repeat(32), blockNumber: 7, index: 0, data: '0x01', topics: ['0x' + '33'.repeat(32)],
+  };
+  const vault = (recorded) => ({ burnRecorded: async () => recorded });
+  const verifier = ({ receipt, recorded = true }) => ({
+    url: 'verify.example', vault: vault(recorded), provider: { getTransactionReceipt: async () => receipt },
+  });
+  const good = { status: 1, blockNumber: 7, logs: [log] };
+  const args = (verifiers, primary = true, head = 10) => ({
+    log, burnId: '0x' + '44'.repeat(32), tag: 'burn', vault: vault(primary), verifiers, safeHead: async () => head,
+  });
+  await confirmBurnOnChain(args([verifier({ receipt: good })]));
+  await confirmBurnOnChain(args([], true)); // ALLOW_SINGLE_BASE_RPC / local node path
+  await assert.rejects(confirmBurnOnChain(args([], false)), /burnRecorded is false on BASE_RPC/);
+  await assert.rejects(confirmBurnOnChain(args([verifier({ receipt: null })])), /no successful receipt/);
+  await assert.rejects(confirmBurnOnChain(args([verifier({ receipt: { ...good, status: 0 } })])), /no successful receipt/);
+  await assert.rejects(
+    confirmBurnOnChain(args([verifier({ receipt: { ...good, logs: [{ ...log, data: '0x02' }] } })])),
+    /does not show this burn log/,
+  );
+  await assert.rejects(confirmBurnOnChain(args([verifier({ receipt: good })], true, 6)), /not final/);
+  await assert.rejects(confirmBurnOnChain(args([verifier({ receipt: good, recorded: false })])), /false on verify.example/);
 });

@@ -41,6 +41,7 @@ import {
   mintDigest,
   pairedBaseChainId,
   parseKeyList,
+  confirmBurnOnChain,
   vaultBurnId,
 } from './lib.mjs';
 
@@ -61,6 +62,7 @@ const VAULT_ABI = [
   'function mintDigest(uint64,bytes32,uint64,address,uint256,uint64) view returns (bytes32)',
   'function attestationId(bytes32) pure returns (bytes32)',
   'function mintConsumed(bytes32) view returns (bool)',
+  'function burnRecorded(bytes32) view returns (bool)',
   'function mintWithAttestation(uint64 sourceChainId, bytes32 sourceTxHash, uint64 lockNonce, address recipient, uint256 amount, bytes signatures)',
   'event BurnedToBoing(bytes32 indexed burnId, address indexed from, bytes32 boingRecipient, uint256 grossAmount, uint256 netAmount, uint256 feeAmount, uint64 burnNonce)',
 ];
@@ -86,6 +88,10 @@ const BOING_BLOCKS_PER_PASS = Number(env.BOING_BLOCKS_PER_PASS || 500);
 const BASE_LOG_CHUNK = Number(env.BASE_LOG_CHUNK || 2000);
 const MAX_MINT_AMOUNT = env.MAX_MINT_AMOUNT ? BigInt(env.MAX_MINT_AMOUNT) : null; // base units (18 dp)
 const MAX_CLAIM_AMOUNT = env.MAX_CLAIM_AMOUNT ? BigInt(env.MAX_CLAIM_AMOUNT) : null;
+// Re-audit 2026-12-13: claims unlock Boing escrow on the word of the Base RPC, so a burn must be
+// confirmed by independent Base RPCs (other providers) before it is signed. Comma-separated.
+const BASE_VERIFY_RPCS = parseKeyList(env.BASE_VERIFY_RPCS || '');
+const ALLOW_SINGLE_BASE_RPC = env.ALLOW_SINGLE_BASE_RPC === '1';
 
 function log(level, msg, extra) {
   const line = `${new Date().toISOString()} ${level.padEnd(5)} ${msg}`;
@@ -207,6 +213,22 @@ async function setup() {
     die(`Boing chain ${boingChainId} pairs with Base ${pairedBaseChainId(boingChainId)}, not ${baseChainId}`);
   }
 
+  const verifiers = [];
+  for (const url of BASE_VERIFY_RPCS) {
+    if (url === BASE_RPC) die('BASE_VERIFY_RPCS must not repeat BASE_RPC (use a different provider)');
+    const p = new JsonRpcProvider(url);
+    const n = await p.getNetwork();
+    if (n.chainId !== baseChainId) die(`BASE_VERIFY_RPCS ${new URL(url).host} is chain ${n.chainId}, not ${baseChainId}`);
+    // Logs show only the host: provider URLs often carry an API key in the path.
+    verifiers.push({ url: new URL(url).host, provider: p, vault: vault.connect(p) });
+  }
+  const claimsNeedVerifier = verifiers.length === 0 && !isLocalUrl(BASE_RPC);
+  if (claimsNeedVerifier && !ALLOW_SINGLE_BASE_RPC) {
+    log('WARN', `BASE_RPC (${new URL(BASE_RPC).host}) is a remote provider and BASE_VERIFY_RPCS is empty: Base → Boing claims will NOT be signed. A lying or hijacked RPC could otherwise report fake burns and unlock Boing escrow. Add an independent provider to BASE_VERIFY_RPCS (or run a Base node).`);
+  } else if (claimsNeedVerifier) {
+    log('WARN', `ALLOW_SINGLE_BASE_RPC=1: claims are signed on the word of ${new URL(BASE_RPC).host} alone. Testnet only.`);
+  }
+
   const ecdsa = await loadEcdsaWallets(provider);
   const edAttestors = await loadEd25519Secrets();
   const baseSubmitter = await loadBaseSubmitter(provider, ecdsa);
@@ -214,6 +236,7 @@ async function setup() {
 
   return {
     boing, provider, vault, info, boingChainId, baseChainId, ecdsa, edAttestors, baseSubmitter, boingSubmitter,
+    verifiers, claimsBlocked: claimsNeedVerifier && !ALLOW_SINGLE_BASE_RPC,
     escrow: bridgeEscrowAccount(),
   };
 }
@@ -280,6 +303,7 @@ async function printStatus(ctx) {
   }
   const esc = await boing.getAccount(bytesToHex(ctx.escrow)).catch(() => null);
   log('INFO', `Boing escrow ${bytesToHex(ctx.escrow)} balance=${esc?.balance ?? '0'}`);
+  log('INFO', `Base burns cross-checked on ${ctx.verifiers.length} independent RPC(s)${ctx.verifiers.length ? ': ' + ctx.verifiers.map((v) => v.url).join(', ') : ''}`);
   if (MAX_MINT_AMOUNT != null) log('INFO', `relayer refuses mints above ${MAX_MINT_AMOUNT}`);
   if (MAX_CLAIM_AMOUNT != null) log('INFO', `relayer refuses claims above ${MAX_CLAIM_AMOUNT}`);
 }
@@ -370,6 +394,7 @@ async function passToBase(ctx, state) {
 // ---- Base → Boing ---------------------------------------------------------------------------
 
 async function baseSafeHead(provider) {
+  // Numeric confirmations are a weaker choice than "finalized" (Base can reorg until L1 finality).
   if (/^\d+$/.test(BASE_FINALITY)) return (await provider.getBlockNumber()) - Number(BASE_FINALITY);
   const b = await provider.getBlock(BASE_FINALITY);
   if (!b) throw new Error(`Base RPC has no "${BASE_FINALITY}" block`);
@@ -378,6 +403,10 @@ async function baseSafeHead(provider) {
 
 async function passToBoing(ctx, state) {
   const { provider, vault } = ctx;
+  if (ctx.claimsBlocked) {
+    log('WARN', 'to-boing: skipped, no independent Base RPC configured (BASE_VERIFY_RPCS); see startup warning.');
+    return;
+  }
   if (state.baseBlock == null) {
     if (!env.BASE_START_BLOCK) die('set BASE_START_BLOCK to the vault deploy block (first run only)');
     state.baseBlock = Number(env.BASE_START_BLOCK) - 1;
@@ -422,6 +451,10 @@ async function handleBurn(ctx, state, l) {
     log('INFO', `${tag}: already claimed on Boing`);
     return;
   }
+  // The burn must exist on chain as reported, on this RPC (burnRecorded) and on every independent
+  // verifier RPC (same receipt log, final there too). Throws (retried next pass) on any doubt.
+  await confirmBurn(ctx, l, burnId, tag);
+
   const esc = await boing.getAccount(bytesToHex(escrow));
   if (BigInt(esc.balance) < netAmount) throw new Error(`${tag}: Boing escrow holds ${esc.balance}, less than ${netAmount}`);
 
@@ -468,6 +501,10 @@ async function handleBurn(ctx, state, l) {
     return;
   }
   throw new Error(`${tag}: claim ${txId} not included after 60 s (will re-check next pass)`);
+}
+
+async function confirmBurn(ctx, l, burnId, tag) {
+  await confirmBurnOnChain({ log: l, burnId, tag, vault: ctx.vault, verifiers: ctx.verifiers, safeHead: baseSafeHead });
 }
 
 function uniqueAccounts(list) {
