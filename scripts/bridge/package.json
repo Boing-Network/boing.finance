@@ -1,0 +1,24 @@
+{
+  "name": "boing-base-bridge-relayer",
+  "private": true,
+  "type": "module",
+  "description": "Boing <-> Base bridge attestor/relayer (testnet-first). See docs/bridge-deploy-runbook.md.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node attest-relayer.mjs check",
+    "once": "node attest-relayer.mjs once",
+    "start": "node attest-relayer.mjs run",
+    "test": "node --test lib.test.mjs"
+  },
+  "dependencies": {
+    "@boing-network/boing-sdk": "^0.7.0",
+    "@noble/ed25519": "^2.2.0",
+    "@noble/hashes": "^1.6.0",
+    "ethers": "^6.13.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
+  }
+}

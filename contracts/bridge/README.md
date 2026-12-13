@@ -4,7 +4,7 @@ Inventory-free vault + **bBOING** for Boing testnet (6913) ↔ Base Sepolia (845
 
 ```bash
 forge test
-# Deploy (Nico): see ../../scripts/bridge/deploy-base-sepolia.sh
+# Deploy (Nico, own keys): ../../docs/bridge-deploy-runbook.md
 ```
 
-Docs: [`../../docs/bridge.md`](../../docs/bridge.md).
+Docs: [`../../docs/bridge.md`](../../docs/bridge.md) · runbook: [`../../docs/bridge-deploy-runbook.md`](../../docs/bridge-deploy-runbook.md).

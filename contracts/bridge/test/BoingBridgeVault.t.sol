@@ -174,54 +174,194 @@ contract BoingBridgeVaultTest is Test {
         assertEq(vault.feeBps(), 50);
     }
 
-    function _signMintFor(uint256 sk, uint64 boingChain, bytes32 src, uint64 nonce, address to, uint256 amount)
+    // ---- Mainnet caps (Boing 6914 ↔ Base 8453) -------------------------------------------------
+
+    function _mainnetVault() internal returns (BoingBridgeVault mv, BridgedBoing mt) {
+        vm.chainId(8453);
+        mt = new BridgedBoing();
+        mv = new BoingBridgeVault(mt, fee, 6914, 8453, 50);
+        mt.setVault(address(mv));
+        address[] memory signers = new address[](3);
+        signers[0] = v1;
+        signers[1] = v2;
+        signers[2] = v3;
+        uint128[] memory stakes = new uint128[](3);
+        stakes[0] = 100;
+        stakes[1] = 100;
+        stakes[2] = 100;
+        mv.replaceValidatorSet(signers, stakes);
+    }
+
+    function _mainnetSigs(BoingBridgeVault mv, bytes32 src, uint64 nonce, uint256 amount)
         internal
         view
         returns (bytes memory)
     {
-        bytes32 digest = vault.mintDigest(boingChain, src, nonce, to, amount, BASE_SEPOLIA);
+        bytes32 digest = mv.mintDigest(6914, src, nonce, alice, amount, 8453);
         bytes32 ethHash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", digest));
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(sk, ethHash);
-        return abi.encodePacked(r, s, v);
-    }
-
-    function _mainnetSigs(bytes32 src, uint64 nonce, uint256 amount) internal view returns (bytes memory) {
-        return bytes.concat(_signMintFor(v1Sk, 6914, src, nonce, alice, amount), _signMintFor(v2Sk, 6914, src, nonce, alice, amount));
+        (uint8 va, bytes32 ra, bytes32 sa) = vm.sign(v1Sk, ethHash);
+        (uint8 vb, bytes32 rb, bytes32 sb) = vm.sign(v2Sk, ethHash);
+        return abi.encodePacked(ra, sa, va, rb, sb, vb);
     }
 
     function test_mainnet_vault_refuses_to_mint_without_caps() public {
-        vault.setBoingChainId(6914);
-        bytes memory sigs = _mainnetSigs(bytes32(uint256(0x6914)), 1, 1 ether); // before expectRevert
+        (BoingBridgeVault mv,) = _mainnetVault();
+        bytes memory sigs = _mainnetSigs(mv, bytes32(uint256(0x6914)), 1, 1 ether); // before expectRevert
         vm.expectRevert(BoingBridgeVault.MainnetCapsUnset.selector);
-        vault.mintWithAttestation(6914, bytes32(uint256(0x6914)), 1, alice, 1 ether, sigs);
+        mv.mintWithAttestation(6914, bytes32(uint256(0x6914)), 1, alice, 1 ether, sigs);
     }
 
     function test_mint_caps_bound_per_mint_and_total_supply() public {
-        vault.setBoingChainId(6914);
-        vault.setMintCaps(15 ether, 10 ether);
+        (BoingBridgeVault mv, BridgedBoing mt) = _mainnetVault();
+        mv.setMintCaps(15 ether, 10 ether);
 
-        // Signatures are built before expectRevert: _mainnetSigs calls vault.mintDigest, which would
+        // Signatures are built before expectRevert: _mainnetSigs calls mv.mintDigest, which would
         // otherwise be the "next call" expectRevert checks.
         bytes32 a = bytes32(uint256(0xA));
-        bytes memory overPerMint = _mainnetSigs(a, 1, 11 ether);
+        bytes memory overPerMint = _mainnetSigs(mv, a, 1, 11 ether);
         vm.expectRevert(BoingBridgeVault.MintCapExceeded.selector);
-        vault.mintWithAttestation(6914, a, 1, alice, 11 ether, overPerMint);
+        mv.mintWithAttestation(6914, a, 1, alice, 11 ether, overPerMint);
 
-        vault.mintWithAttestation(6914, a, 1, alice, 10 ether, _mainnetSigs(a, 1, 10 ether));
-        assertEq(token.totalSupply(), 10 ether);
+        mv.mintWithAttestation(6914, a, 1, alice, 10 ether, _mainnetSigs(mv, a, 1, 10 ether));
+        assertEq(mt.totalSupply(), 10 ether);
 
         bytes32 b = bytes32(uint256(0xB));
-        bytes memory overTotal = _mainnetSigs(b, 2, 6 ether);
+        bytes memory overTotal = _mainnetSigs(mv, b, 2, 6 ether);
         vm.expectRevert(BoingBridgeVault.MintCapExceeded.selector);
-        vault.mintWithAttestation(6914, b, 2, alice, 6 ether, overTotal);
+        mv.mintWithAttestation(6914, b, 2, alice, 6 ether, overTotal);
 
-        vault.mintWithAttestation(6914, b, 2, alice, 5 ether, _mainnetSigs(b, 2, 5 ether));
-        assertEq(token.totalSupply(), 15 ether);
+        mv.mintWithAttestation(6914, b, 2, alice, 5 ether, _mainnetSigs(mv, b, 2, 5 ether));
+        assertEq(mt.totalSupply(), 15 ether);
     }
 
     function test_only_owner_sets_mint_caps() public {
         vm.prank(alice);
         vm.expectRevert(BoingBridgeVault.OnlyOwner.selector);
         vault.setMintCaps(1, 1);
+    }
+
+    // ---- Deploy-time chain pairing -------------------------------------------------------------
+
+    function test_constructor_rejects_wrong_block_chain() public {
+        BridgedBoing t = new BridgedBoing();
+        vm.chainId(8453);
+        vm.expectRevert(BoingBridgeVault.BadChainId.selector);
+        new BoingBridgeVault(t, fee, BOING_TESTNET, BASE_SEPOLIA, 50);
+    }
+
+    function test_constructor_rejects_testnet_on_base_mainnet() public {
+        BridgedBoing t = new BridgedBoing();
+        vm.chainId(8453);
+        vm.expectRevert(BoingBridgeVault.UnpairedChain.selector);
+        new BoingBridgeVault(t, fee, BOING_TESTNET, 8453, 50);
+    }
+
+    function test_constructor_rejects_mainnet_on_base_sepolia() public {
+        BridgedBoing t = new BridgedBoing();
+        vm.expectRevert(BoingBridgeVault.UnpairedChain.selector);
+        new BoingBridgeVault(t, fee, 6914, BASE_SEPOLIA, 50);
+    }
+
+    // ---- Pause ---------------------------------------------------------------------------------
+
+    function test_guardian_pauses_mint_and_burn_only_owner_unpauses() public {
+        address g = address(0x6A2D);
+        vault.setGuardian(g);
+        vm.prank(g);
+        vault.pause();
+        assertTrue(vault.paused());
+
+        bytes32 src = bytes32(uint256(0x88));
+        bytes memory sigs = bytes.concat(_signMint(v1Sk, src, 9, alice, 1 ether), _signMint(v2Sk, src, 9, alice, 1 ether));
+        vm.expectRevert(BoingBridgeVault.IsPaused.selector);
+        vault.mintWithAttestation(BOING_TESTNET, src, 9, alice, 1 ether, sigs);
+
+        vm.prank(address(vault));
+        token.mint(alice, 1 ether);
+        vm.prank(alice);
+        vm.expectRevert(BoingBridgeVault.IsPaused.selector);
+        vault.burnToBoing(1 ether, bytes32(uint256(1)));
+
+        vm.prank(g);
+        vm.expectRevert(BoingBridgeVault.OnlyOwner.selector);
+        vault.unpause();
+
+        vault.unpause();
+        vault.mintWithAttestation(BOING_TESTNET, src, 9, alice, 1 ether, sigs);
+    }
+
+    function test_stranger_cannot_pause() public {
+        vm.prank(alice);
+        vm.expectRevert(BoingBridgeVault.OnlyGuardianOrOwner.selector);
+        vault.pause();
+    }
+
+    // ---- Ownership -----------------------------------------------------------------------------
+
+    function test_two_step_ownership() public {
+        address n = address(0xB0B);
+        vault.transferOwnership(n);
+        assertEq(vault.owner(), address(this));
+        vm.prank(alice);
+        vm.expectRevert(BoingBridgeVault.OnlyPendingOwner.selector);
+        vault.acceptOwnership();
+        vm.prank(n);
+        vault.acceptOwnership();
+        assertEq(vault.owner(), n);
+        assertEq(vault.pendingOwner(), address(0));
+        vm.expectRevert(BoingBridgeVault.OnlyOwner.selector);
+        vault.setFeeBps(10);
+    }
+
+    // ---- Validator set -------------------------------------------------------------------------
+
+    function test_validator_set_capped_at_256() public {
+        address[] memory signers = new address[](257);
+        uint128[] memory stakes = new uint128[](257);
+        for (uint256 i = 0; i < 257; i++) {
+            signers[i] = address(uint160(0x1000 + i));
+            stakes[i] = 1;
+        }
+        vm.expectRevert(BoingBridgeVault.TooManyValidators.selector);
+        vault.replaceValidatorSet(signers, stakes);
+    }
+
+    function test_deactivated_validator_cannot_sign() public {
+        vault.upsertValidator(v2, 0, false);
+        // v1 + v2 signed, but v2 is inactive → BadSignature.
+        bytes32 src = bytes32(uint256(0x99AA));
+        bytes memory sigs = bytes.concat(_signMint(v1Sk, src, 1, alice, 1 ether), _signMint(v2Sk, src, 1, alice, 1 ether));
+        vm.expectRevert(BoingBridgeVault.BadSignature.selector);
+        vault.mintWithAttestation(BOING_TESTNET, src, 1, alice, 1 ether, sigs);
+        // v1 + v3 is 200/200 of the remaining stake.
+        sigs = bytes.concat(_signMint(v1Sk, src, 1, alice, 1 ether), _signMint(v3Sk, src, 1, alice, 1 ether));
+        vault.mintWithAttestation(BOING_TESTNET, src, 1, alice, 1 ether, sigs);
+    }
+
+    function test_reactivating_with_zero_stake_rejected() public {
+        vault.upsertValidator(v2, 0, false);
+        vm.expectRevert(BoingBridgeVault.BadStake.selector);
+        vault.upsertValidator(v2, 0, true);
+    }
+
+    function test_burn_accounting_keeps_supply_equal_to_net_escrow() public {
+        // Lock of X on Boing escrows net X' = X - 0.5%; the attested mint amount is X'.
+        uint256 escrowed = 995 ether;
+        bytes32 src = bytes32(uint256(0xE5C));
+        bytes memory sigs = bytes.concat(_signMint(v1Sk, src, 1, alice, escrowed), _signMint(v2Sk, src, 1, alice, escrowed));
+        vault.mintWithAttestation(BOING_TESTNET, src, 1, alice, escrowed, sigs);
+        assertEq(token.totalSupply(), escrowed);
+
+        uint256 burnAmt = token.balanceOf(alice);
+        vm.recordLogs();
+        vm.prank(alice);
+        vault.burnToBoing(burnAmt, bytes32(uint256(0xAB)));
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 net;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter == address(vault)) (, , net,,) = abi.decode(logs[i].data, (bytes32, uint256, uint256, uint256, uint64));
+        }
+        // Boing unlocks `net`; supply drops by exactly `net`, so supply still equals escrow.
+        assertEq(token.totalSupply(), escrowed - net);
     }
 }
