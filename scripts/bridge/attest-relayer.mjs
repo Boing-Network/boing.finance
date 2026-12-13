@@ -61,6 +61,7 @@ const VAULT_ABI = [
   'function mintDigest(uint64,bytes32,uint64,address,uint256,uint64) view returns (bytes32)',
   'function attestationId(bytes32) pure returns (bytes32)',
   'function mintConsumed(bytes32) view returns (bool)',
+  'function burnRecorded(bytes32) view returns (bool)',
   'function mintWithAttestation(uint64 sourceChainId, bytes32 sourceTxHash, uint64 lockNonce, address recipient, uint256 amount, bytes signatures)',
   'event BurnedToBoing(bytes32 indexed burnId, address indexed from, bytes32 boingRecipient, uint256 grossAmount, uint256 netAmount, uint256 feeAmount, uint64 burnNonce)',
 ];
@@ -82,6 +83,14 @@ const VAULT = env.BRIDGE_VAULT || '';
 const STATE_FILE = env.RELAYER_STATE_FILE || new URL('./relayer-state.json', import.meta.url).pathname;
 const POLL_MS = Math.max(3, Number(env.POLL_SECONDS || 15)) * 1000;
 const BASE_FINALITY = (env.BASE_FINALITY || 'finalized').trim(); // finalized | safe | <confirmations>
+// Audit 2026-12-13 (pr-83 follow-up): the Ed25519 attestor signs a claim for every BurnedToBoing log
+// BASE_RPC reports, and on testnet that one signature is the whole claim quorum. A lying or
+// compromised Base RPC could therefore unlock the Boing escrow with an invented burn. Each burn is
+// re-checked against every BASE_RPC_VERIFY endpoint (independent providers or your own Base node)
+// before signing. With none configured, claims are refused unless BASE_RPC is local or
+// ALLOW_SINGLE_BASE_RPC=1 is set explicitly.
+const BASE_RPC_VERIFY = (env.BASE_RPC_VERIFY || '').split(',').map((s) => s.trim()).filter(Boolean);
+const ALLOW_SINGLE_BASE_RPC = env.ALLOW_SINGLE_BASE_RPC === '1';
 const BOING_BLOCKS_PER_PASS = Number(env.BOING_BLOCKS_PER_PASS || 500);
 const BASE_LOG_CHUNK = Number(env.BASE_LOG_CHUNK || 2000);
 const MAX_MINT_AMOUNT = env.MAX_MINT_AMOUNT ? BigInt(env.MAX_MINT_AMOUNT) : null; // base units (18 dp)
@@ -210,10 +219,25 @@ async function setup() {
   const ecdsa = await loadEcdsaWallets(provider);
   const edAttestors = await loadEd25519Secrets();
   const baseSubmitter = await loadBaseSubmitter(provider, ecdsa);
+
+  const verifiers = [];
+  for (const url of BASE_RPC_VERIFY) {
+    const vp = new JsonRpcProvider(url);
+    const vnet = await vp.getNetwork();
+    if (vnet.chainId !== baseChainId) die(`BASE_RPC_VERIFY ${url} is chain ${vnet.chainId}, not ${baseChainId}`);
+    verifiers.push({ url, provider: vp, vault: new Contract(getAddress(VAULT), VAULT_ABI, vp) });
+  }
+  if (verifiers.length === 0 && !isLocalUrl(BASE_RPC)) {
+    if (ALLOW_SINGLE_BASE_RPC) {
+      log('WARN', `Base -> Boing claims trust ${BASE_RPC} alone (ALLOW_SINGLE_BASE_RPC=1). Whoever runs it can get invented burns signed.`);
+    } else {
+      log('WARN', 'Base -> Boing claims are refused: set BASE_RPC_VERIFY to one or more independent Base RPCs (or ALLOW_SINGLE_BASE_RPC=1 to accept the risk).');
+    }
+  }
   const boingSubmitter = await loadBoingSubmitter(edAttestors);
 
   return {
-    boing, provider, vault, info, boingChainId, baseChainId, ecdsa, edAttestors, baseSubmitter, boingSubmitter,
+    boing, provider, vault, info, boingChainId, baseChainId, ecdsa, edAttestors, baseSubmitter, boingSubmitter, verifiers,
     escrow: bridgeEscrowAccount(),
   };
 }
@@ -393,6 +417,36 @@ async function passToBoing(ctx, state) {
   }
 }
 
+/**
+ * Throws (so the burn is retried, never signed) unless every BASE_RPC_VERIFY endpoint independently
+ * reports the same log in a successful tx at the same block hash, at or below its own finality
+ * head, and the vault's `burnRecorded(burnId)` is true there. See BASE_RPC_VERIFY above.
+ */
+async function verifyBurnElsewhere(ctx, l, burnId, tag) {
+  const { verifiers, vault } = ctx;
+  if (verifiers.length === 0) {
+    if (isLocalUrl(BASE_RPC) || ALLOW_SINGLE_BASE_RPC) return;
+    throw new Error(`${tag}: no BASE_RPC_VERIFY endpoint configured; NOT signed`);
+  }
+  for (const v of verifiers) {
+    const rc = await v.provider.getTransactionReceipt(l.transactionHash);
+    if (!rc || rc.status !== 1) throw new Error(`${tag}: ${v.url} has no successful tx ${l.transactionHash}; NOT signed`);
+    if (rc.blockHash !== l.blockHash) throw new Error(`${tag}: ${v.url} puts it in block ${rc.blockHash}, not ${l.blockHash}; NOT signed`);
+    const head = await baseSafeHead(v.provider);
+    if (rc.blockNumber > head) throw new Error(`${tag}: not yet final on ${v.url}; will retry`);
+    const match = rc.logs.some(
+      (x) =>
+        getAddress(x.address) === getAddress(vault.target) &&
+        x.data === l.data &&
+        x.topics.length === l.topics.length &&
+        x.topics.every((t, i) => t === l.topics[i]),
+    );
+    if (!match) throw new Error(`${tag}: ${v.url} does not show this BurnedToBoing log; NOT signed`);
+    const recorded = await v.vault.burnRecorded(burnId, { blockTag: rc.blockNumber });
+    if (!recorded) throw new Error(`${tag}: ${v.url} says burnRecorded(${burnId}) is false; NOT signed`);
+  }
+}
+
 async function handleBurn(ctx, state, l) {
   const { boing, vault, boingChainId, baseChainId, edAttestors, boingSubmitter, escrow } = ctx;
   if (l.removed) return;
@@ -408,6 +462,7 @@ async function handleBurn(ctx, state, l) {
     log('ERROR', `${tag}: burn id does not match its fields (expected ${expectId}); NOT signed`);
     return;
   }
+  await verifyBurnElsewhere(ctx, l, burnId, tag);
   if (MAX_CLAIM_AMOUNT != null && netAmount > MAX_CLAIM_AMOUNT) {
     log('WARN', `${tag}: above MAX_CLAIM_AMOUNT; NOT signed. Claim it by hand after review.`);
     state.refused.push({ kind: 'claim', burnId, burnNonce, boingRecipient, netAmount, tx: l.transactionHash });
