@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   boingTokenBytecodeHex,
+  boingTokenDeployBytecodeHex,
   buildBoingTokenDeployTransaction,
   buildLinkedNftTokenClaimSelfInitSnippetHex,
   bytesToHex,
@@ -35,7 +36,9 @@ test('deploys the reference fungible template v4 (SDK / CLI default), not v1, v2
   assert.notEqual(v2, (resolveReferenceFungibleSecuredTemplateBytecodeHex() || '').toLowerCase());
   const tx = buildBoingTokenV2DeployMetaTx({ name: '  My Token ', symbol: 'mtk' });
   assert.equal(tx.type, 'contract_deploy_meta');
-  assert.equal(tx.bytecode.toLowerCase(), v2);
+  // v4 runtime behind the SDK's admin-at-deploy init.
+  assert.equal(tx.bytecode.toLowerCase(), boingTokenDeployBytecodeHex({ version: 4 }).toLowerCase());
+  assert.ok(tx.bytecode.toLowerCase().includes(v2.slice(2, 66)));
   assert.equal(tx.purpose_category, 'token');
   assert.equal(tx.asset_name, 'My Token');
   assert.equal(tx.asset_symbol, 'MTK');
@@ -49,6 +52,11 @@ test('deploy meta matches the SDK / CLI token deploy payload (same bytecode, nam
   assert.equal(ours.asset_name, sdk.payload.assetName);
   assert.equal(ours.asset_symbol, sdk.payload.assetSymbol);
   assert.equal(ours.purpose_category, sdk.payload.purposeCategory);
+  // Admin-at-deploy init (audit 2026-12-13, M1): never a bare runtime whose first caller becomes admin.
+  assert.ok(ours.bytecode.toLowerCase().startsWith('0xfd'));
+  assert.notEqual(ours.bytecode.toLowerCase(), boingTokenBytecodeHex(4).toLowerCase());
+  const v5 = buildBoingTokenV2DeployMetaTx({ name: 'My Token', symbol: 'MTK', version: 5 });
+  assert.equal(v5.bytecode.toLowerCase(), boingTokenDeployBytecodeHex({ version: 5 }).toLowerCase());
 });
 
 test('description hash and bytecode override pass through; metadata limits enforced', () => {
