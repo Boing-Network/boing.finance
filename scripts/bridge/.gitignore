@@ -1,0 +1,6 @@
+node_modules/
+relayer-state.json
+relayer-state.json.tmp
+relayer.env
+*.key
+*.secret

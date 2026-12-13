@@ -1,27 +1,53 @@
 #!/usr/bin/env bash
-# Deploy BridgedBoing + BoingBridgeVault to Base Sepolia (84532).
-# Requires: forge, funded PRIVATE_KEY, BASE_SEPOLIA_RPC, FEE_RECIPIENT.
+# Deploy BridgedBoing + BoingBridgeVault to Base Sepolia (84532). See docs/bridge-deploy-runbook.md.
+#
+# The key stays in Foundry's encrypted keystore; this script never reads it:
+#   cast wallet import boing-bridge-deployer --interactive
+#
+#   export BASE_SEPOLIA_RPC=https://sepolia.base.org
+#   export DEPLOYER=0x...                 # address of the keystore account
+#   export FEE_RECIPIENT=0x...
+#   export VALIDATOR_SIGNERS=0x...        # optional: attestor address(es), comma-separated
+#   export VALIDATOR_STAKES=100           # optional: same count as VALIDATOR_SIGNERS
+#   export GUARDIAN=0x...                 # optional: key allowed to pause
+#   ./scripts/bridge/deploy-base-sepolia.sh            # dry run (simulates, sends nothing)
+#   ./scripts/bridge/deploy-base-sepolia.sh --broadcast  # real deploy
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../contracts/bridge" && pwd)"
 cd "$ROOT"
 
-: "${PRIVATE_KEY:?set PRIVATE_KEY}"
-: "${FEE_RECIPIENT:?set FEE_RECIPIENT (EVM fee wallet)}"
 : "${BASE_SEPOLIA_RPC:?set BASE_SEPOLIA_RPC}"
-
+: "${FEE_RECIPIENT:?set FEE_RECIPIENT (EVM fee wallet)}"
+: "${DEPLOYER:?set DEPLOYER (address of the keystore account)}"
+ACCOUNT="${KEYSTORE_ACCOUNT:-boing-bridge-deployer}"
 export BOING_CHAIN_ID="${BOING_CHAIN_ID:-6913}"
 export BRIDGE_FEE_BPS="${BRIDGE_FEE_BPS:-50}"
 
-echo "Deploying to Base Sepolia via $BASE_SEPOLIA_RPC …"
+CHAIN="$(cast chain-id --rpc-url "$BASE_SEPOLIA_RPC")"
+if [ "$CHAIN" != "84532" ]; then
+  echo "RPC reports chain $CHAIN, expected Base Sepolia 84532. Stopping." >&2
+  exit 1
+fi
+
+BROADCAST=()
+if [ "${1:-}" = "--broadcast" ]; then
+  BROADCAST=(--broadcast)
+  echo "Deploying to Base Sepolia from $DEPLOYER (keystore account '$ACCOUNT') …"
+else
+  echo "DRY RUN (nothing is sent). Re-run with --broadcast to deploy."
+fi
+
+forge test
 forge script script/DeployBaseSepolia.s.sol:DeployBaseSepolia \
   --rpc-url "$BASE_SEPOLIA_RPC" \
-  --broadcast \
+  --account "$ACCOUNT" \
+  --sender "$DEPLOYER" \
+  "${BROADCAST[@]}" \
   -vv
 
-echo
-echo "Next:"
-echo "  1) Record BridgedBoing + BoingBridgeVault addresses from the forge log."
-echo "  2) cast send <VAULT> 'replaceValidatorSet(address[],uint128[])' … with attestor secp256k1 keys + stake."
-echo "  3) Set Finance env REACT_APP_BOING_BASE_BRIDGE_VAULT / REACT_APP_BRIDGED_BOING_TOKEN (testnet)."
-echo "  4) On Boing nodes: BOING_BRIDGE_ACTIVATION_HEIGHT=<H> (all nodes agree) and restart."
-echo "  5) Run scripts/bridge/attest-relayer.mjs with validator keys."
+if [ ${#BROADCAST[@]} -gt 0 ]; then
+  echo
+  echo "Next (runbook steps 6-8):"
+  echo "  - Note BridgedBoing, BoingBridgeVault and the deploy block from broadcast/DeployBaseSepolia.s.sol/84532/run-latest.json"
+  echo "  - cd ../../scripts/bridge && node attest-relayer.mjs check"
+fi

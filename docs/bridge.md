@@ -79,27 +79,30 @@ printf '%s' "$LIFI_FEE_RECIPIENT_BTC" | wrangler secret put LIFI_FEE_RECIPIENT_B
 
 | Piece | Location | Status |
 |-------|----------|--------|
-| Base Sepolia vault + bBOING | `contracts/bridge/` (Foundry) | Code + tests; **deploy keys = Nico** |
-| Deploy script | `scripts/bridge/deploy-base-sepolia.sh` | Manual |
-| Attestor dry-run | `scripts/bridge/attest-relayer.mjs` | Prints checklist; live submit needs keys |
+| Base Sepolia vault + bBOING | `contracts/bridge/` (Foundry) | Code + 21 tests in CI; **deploy keys = Nico** |
+| Deploy | `scripts/bridge/deploy-base-sepolia.sh` (Foundry keystore, dry run by default) | Manual |
+| Attestor / relayer | `scripts/bridge/attest-relayer.mjs` (`check`, `once`, `run`, `--dry-run`) | Working; tested end to end against a local node + anvil |
+| Smoke lock | `scripts/bridge/smoke-lock.mjs` | For testing after activation |
 | Boing protocol txs | `boing.network` `BridgeLockToBase` (41) / `BridgeClaimFromBase` (42) | Activation-gated (`BOING_BRIDGE_ACTIVATION_HEIGHT` unset = off) |
-| Finance UI | `/bridge` → **Boing ↔ Base** tab | Distinct from LI.FI; execution gated on env addresses |
+| Finance UI | `/bridge` → **Boing ↔ Base** tab | Explains the flow; does not send locks/burns yet |
 
 ### Flows
 
-1. **Boing → Base:** user locks native BOING on Boing → attestors ECDSA-sign → `BoingBridgeVault.mintWithAttestation` mints **bBOING** (fee on both sides = 50 bps).
-2. **Base → Boing:** user `burnToBoing` → attestors Ed25519-sign → `BridgeClaimFromBase` unlocks escrow.
+1. **Boing → Base:** user locks native BOING on Boing (0.5% to the Boing treasury, the rest escrowed) → the relayer waits for Boing finality, the attestors ECDSA-sign the vault's `mintDigest` → `mintWithAttestation` mints **bBOING** (the vault takes its own 0.5%).
+2. **Base → Boing:** user `burnToBoing` → the relayer waits for a `finalized` Base block, checks the burn id, the validators Ed25519-sign the burn digest → `BridgeClaimFromBase` unlocks the burn's `netAmount` from escrow.
 
-No Boing-held market inventory. Escrow only holds user-locked BOING that backs bBOING.
+No Boing-held market inventory. bBOING `totalSupply()` always equals the Boing escrow balance.
+
+### Vault safety controls
+
+- **Pause:** a `guardian` key (or the owner) can `pause()`; only the owner can `unpause()`. Paused = no mints, no burns.
+- **Two-step ownership:** `transferOwnership` then `acceptOwnership` from the new owner.
+- **Chain pairing fixed at deploy:** the constructor refuses a `localChainId` other than the chain it runs on, and mirrors Boing's pairing (6914 ↔ Base 8453 only, every other Boing chain ↔ Base Sepolia only). `boingChainId` is immutable, so the mainnet cap rule can't be switched off later.
+- **Attestor set:** at most 256 (the quorum bitmap width); a deactivated attestor can't sign; ⌈2/3⌉ of vault stake is required.
 
 ### What Nico must run
 
-1. `cd contracts/bridge && forge test` (CI-friendly).
-2. Fund a Base Sepolia key → `scripts/bridge/deploy-base-sepolia.sh` with `PRIVATE_KEY`, `FEE_RECIPIENT`, `BASE_SEPOLIA_RPC`.
-3. `replaceValidatorSet` on the vault with secp256k1 attestor addresses + stake weights.
-4. Set Pages env `REACT_APP_BOING_BASE_BRIDGE_VAULT` / `REACT_APP_BRIDGED_BOING_TOKEN`.
-5. Coordinate `BOING_BRIDGE_ACTIVATION_HEIGHT` on **all** Boing testnet nodes + restart.
-6. Run attestor with `ATTESTOR_ECDSA_KEYS` + `ATTESTOR_ED25519_SECRETS`.
+Step by step, with every command: [bridge-deploy-runbook.md](bridge-deploy-runbook.md). In short: create keys in Foundry's keystore → `forge test` → dry-run then `--broadcast` the deploy → `attest-relayer.mjs check` / `once --dry-run` → run it as a service → set the Pages env → activation on Boing comes later in a node release that includes the claim quorum fix.
 
 See also: network `docs/BOING-BASE-BRIDGE.md` and the project pack `docs/boing-base-bridge-implementation.md`.
 

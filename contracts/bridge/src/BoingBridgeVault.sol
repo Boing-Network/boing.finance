@@ -19,15 +19,29 @@ contract BoingBridgeVault {
     uint16 public constant FEE_BPS_DEFAULT = 50; // 0.5%
     uint16 public constant BPS_DENOM = 10_000;
 
+    /// @dev Signer bitmap in `_requireStakeQuorum` is 256 bits wide, so the set can't be larger.
+    uint256 public constant MAX_VALIDATORS = 256;
+
+    /// @dev Base chain ids. Mirrors boing-primitives `bridge_paired_base_chain_id`: Boing mainnet
+    /// (6914) pairs only with Base mainnet; every other Boing chain pairs only with Base Sepolia.
+    uint64 public constant BASE_MAINNET_CHAIN_ID = 8453;
+    uint64 public constant BASE_SEPOLIA_CHAIN_ID = 84532;
+
     BridgedBoing public immutable token;
     address public owner;
+    /// @dev Two-step ownership: the new owner must call `acceptOwnership` (no typo'd handover).
+    address public pendingOwner;
+    /// @dev May pause (not unpause). Meant for an always-on monitoring key; only the owner unpauses.
+    address public guardian;
+    bool public paused;
     address public feeRecipient;
     uint16 public feeBps;
 
-    /// @dev Boing L1 chain id expected in attestations (6913 testnet / 6914 planned mainnet).
-    uint64 public boingChainId;
-    /// @dev This chain's id (84532 Base Sepolia / 8453 Base).
-    uint64 public localChainId;
+    /// @dev Boing L1 chain id expected in attestations (6913 testnet / 6914 mainnet). Immutable:
+    /// changing it would let the owner step around the mainnet mint-cap rule.
+    uint64 public immutable boingChainId;
+    /// @dev This chain's id (84532 Base Sepolia / 8453 Base). Checked against `block.chainid`.
+    uint64 public immutable localChainId;
 
     struct Validator {
         address signer; // secp256k1 address used for Base attestations
@@ -52,6 +66,10 @@ contract BoingBridgeVault {
     uint256 public maxPerMint;
 
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event GuardianUpdated(address indexed guardian);
+    event Paused(address indexed by);
+    event Unpaused(address indexed by);
     event FeeRecipientUpdated(address indexed feeRecipient);
     event FeeBpsUpdated(uint16 feeBps);
     event MintCapsUpdated(uint256 maxTotalSupply, uint256 maxPerMint);
@@ -88,9 +106,19 @@ contract BoingBridgeVault {
     error DuplicateSigner();
     error MintCapExceeded();
     error MainnetCapsUnset();
+    error OnlyPendingOwner();
+    error OnlyGuardianOrOwner();
+    error IsPaused();
+    error TooManyValidators();
+    error UnpairedChain();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert OnlyOwner();
+        _;
+    }
+
+    modifier whenNotPaused() {
+        if (paused) revert IsPaused();
         _;
     }
 
@@ -103,6 +131,9 @@ contract BoingBridgeVault {
     ) {
         if (address(token_) == address(0) || feeRecipient_ == address(0)) revert ZeroAddress();
         if (feeBps_ > 1_000) revert BadFee(); // cap 10%
+        if (localChainId_ != block.chainid) revert BadChainId();
+        uint64 paired = boingChainId_ == BOING_MAINNET_CHAIN_ID ? BASE_MAINNET_CHAIN_ID : BASE_SEPOLIA_CHAIN_ID;
+        if (localChainId_ != paired) revert UnpairedChain();
         token = token_;
         owner = msg.sender;
         feeRecipient = feeRecipient_;
@@ -114,10 +145,36 @@ contract BoingBridgeVault {
         emit FeeBpsUpdated(feeBps);
     }
 
+    /// @notice Start an ownership handover; `newOwner` must call `acceptOwnership`.
+    /// Passing address(0) cancels a pending handover.
     function transferOwnership(address newOwner) external onlyOwner {
-        if (newOwner == address(0)) revert ZeroAddress();
-        emit OwnershipTransferred(owner, newOwner);
-        owner = newOwner;
+        pendingOwner = newOwner;
+        emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    function acceptOwnership() external {
+        if (msg.sender != pendingOwner) revert OnlyPendingOwner();
+        emit OwnershipTransferred(owner, msg.sender);
+        owner = msg.sender;
+        pendingOwner = address(0);
+    }
+
+    /// @notice Set (or clear with address(0)) the key that may pause the vault.
+    function setGuardian(address guardian_) external onlyOwner {
+        guardian = guardian_;
+        emit GuardianUpdated(guardian_);
+    }
+
+    /// @notice Stop mints and burns, e.g. when an attestor key may have leaked.
+    function pause() external {
+        if (msg.sender != guardian && msg.sender != owner) revert OnlyGuardianOrOwner();
+        paused = true;
+        emit Paused(msg.sender);
+    }
+
+    function unpause() external onlyOwner {
+        paused = false;
+        emit Unpaused(msg.sender);
     }
 
     function setFeeRecipient(address feeRecipient_) external onlyOwner {
@@ -141,13 +198,10 @@ contract BoingBridgeVault {
         emit MintCapsUpdated(maxTotalSupply_, maxPerMint_);
     }
 
-    function setBoingChainId(uint64 id) external onlyOwner {
-        boingChainId = id;
-    }
-
     /// @notice Replace the whole validator set (stake weights must mirror Boing bonded stake).
     function replaceValidatorSet(address[] calldata signers, uint128[] calldata stakes) external onlyOwner {
         if (signers.length != stakes.length || signers.length == 0) revert BadLength();
+        if (signers.length > MAX_VALIDATORS) revert TooManyValidators();
 
         // Clear old index map
         uint256 oldLen = validators.length;
@@ -175,10 +229,12 @@ contract BoingBridgeVault {
         uint256 idx1 = validatorIndexPlusOne[signer];
         if (idx1 == 0) {
             if (!active || stake == 0) revert BadStake();
+            if (validators.length >= MAX_VALIDATORS) revert TooManyValidators();
             validators.push(Validator({signer: signer, stake: stake, active: true}));
             validatorIndexPlusOne[signer] = validators.length;
             totalStake += stake;
         } else {
+            if (active && stake == 0) revert BadStake();
             Validator storage v = validators[idx1 - 1];
             totalStake = totalStake - v.stake + (active ? stake : 0);
             v.stake = active ? stake : 0;
@@ -222,7 +278,7 @@ contract BoingBridgeVault {
         address recipient,
         uint256 amount,
         bytes calldata signatures
-    ) external {
+    ) external whenNotPaused {
         if (recipient == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroAmount();
         if (sourceChainId != boingChainId) revert BadChainId();
@@ -246,7 +302,7 @@ contract BoingBridgeVault {
 
     /// @notice Burn bBOING to bridge back to Boing L1. Emits `BurnedToBoing` for attestors.
     /// @param boingRecipient 32-byte Boing AccountId (left-padded if ever shorter — always 32).
-    function burnToBoing(uint256 amount, bytes32 boingRecipient) external {
+    function burnToBoing(uint256 amount, bytes32 boingRecipient) external whenNotPaused {
         if (amount == 0) revert ZeroAmount();
         if (boingRecipient == bytes32(0)) revert ZeroAddress();
 

@@ -38,6 +38,33 @@ jobs:
         run: |
           echo "✅ Backend linting check passed (no linter configured)"
 
+  bridge-contracts:
+    name: Bridge contracts + relayer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: forge test
+        working-directory: contracts/bridge
+        run: forge test -vv
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: scripts/bridge/package-lock.json
+
+      - name: Relayer unit tests (digests pinned to boing-primitives vectors)
+        working-directory: scripts/bridge
+        run: |
+          npm ci
+          npm test
+
   lint-frontend:
     name: Lint Frontend
     runs-on: ubuntu-latest
