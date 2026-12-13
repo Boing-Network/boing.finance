@@ -28,6 +28,7 @@ import {
 import {
   assertBoingTokenDeployable,
   boingTokenBytecodeHex,
+  boingTokenDeployBytecodeHex,
   buildContractDeployMetaTx,
   bytesToHex,
   encodeReferenceMintFirstCalldata,
@@ -122,7 +123,11 @@ export function parseBoingTokenV2Supply(raw) {
 }
 
 /**
- * Express `contract_deploy_meta` for the v4 template (no nonce).
+ * Express `contract_deploy_meta` for the v4 / v5 template (no nonce). Without `bytecodeHexOverride` the
+ * runtime is wrapped in the SDK's admin-at-deploy init (`boingTokenDeployBytecodeHex`, no supply): the
+ * deployer is admin from the deploy on, so nobody can call the new token first and take `mint_first`
+ * (audit 2026-12-13, M1). A bare v4 runtime would make the first caller admin, and a bare v5 runtime has
+ * no admin at all. The launch itself passes the mint-at-deploy payload from {@link buildBoingTokenV2LaunchTx}.
  * @param {{ name: string, symbol: string, purpose?: string, descriptionHashHex?: string, bytecodeHexOverride?: string }} input
  */
 export function buildBoingTokenV2DeployMetaTx({ name, symbol, purpose, descriptionHashHex, bytecodeHexOverride, version }) {
@@ -132,7 +137,7 @@ export function buildBoingTokenV2DeployMetaTx({ name, symbol, purpose, descripti
   validateBoingTokenMetadata(n, sym);
   const override = String(bytecodeHexOverride ?? '').trim();
   return buildContractDeployMetaTx({
-    bytecodeHex: override || boingTokenV2BytecodeHex(version),
+    bytecodeHex: override || boingTokenDeployBytecodeHex({ version: launchVersion(version) }),
     assetName: n,
     assetSymbol: sym,
     purposeCategory: purpose || BOING_TOKEN_V2_PURPOSE,
@@ -141,7 +146,8 @@ export function buildBoingTokenV2DeployMetaTx({ name, symbol, purpose, descripti
 }
 
 /**
- * Express `contract_call` for the one-time `mint_first(to, amount)`.
+ * Express `contract_call` for the one-time `mint_first(to, amount)`. Only the token's admin (its deployer,
+ * for tokens deployed with {@link buildBoingTokenV2DeployMetaTx}) can call it; the launch mints at deploy instead.
  * Access list = SDK `buildBoingTokenMintTransaction` ([sender, token] read and write).
  * @param {{ senderHex: string, tokenHex: string, amount: bigint, toHex?: string }} input
  */
