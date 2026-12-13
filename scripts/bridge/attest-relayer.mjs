@@ -74,7 +74,9 @@ const direction = (argv.find((a) => a.startsWith('--direction=')) || '--directio
 if (!['both', 'to-base', 'to-boing'].includes(direction)) die(`unknown --direction=${direction}`);
 
 const env = process.env;
-const BOING_RPC = env.BOING_RPC || 'https://testnet-rpc.boing.network/';
+// The attestor signs whatever this RPC says happened, so it must be the validator's own node, not
+// a shared gateway (independent audit 2026-12-13). A remote URL still works but warns at startup.
+const BOING_RPC = env.BOING_RPC || 'http://127.0.0.1:8545/';
 const BASE_RPC = env.BASE_RPC || env.BASE_SEPOLIA_RPC || '';
 const VAULT = env.BRIDGE_VAULT || '';
 const STATE_FILE = env.RELAYER_STATE_FILE || new URL('./relayer-state.json', import.meta.url).pathname;
@@ -168,8 +170,21 @@ async function saveState(s) {
 
 // ---- setup + checks -------------------------------------------------------------------------
 
+function isLocalUrl(u) {
+  try {
+    const h = new URL(u).hostname.replace(/^\[|\]$/g, '');
+    return h === 'localhost' || h === '::1' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)
+      || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+  } catch {
+    return false;
+  }
+}
+
 async function setup() {
   if (!BASE_RPC) die('set BASE_RPC (Base Sepolia JSON-RPC URL)');
+  if (!isLocalUrl(BOING_RPC)) {
+    log('WARN', `BOING_RPC ${BOING_RPC} is not a local node. Mints are signed from what it reports, so whoever runs or intercepts it can get fake locks signed. Point it at this validator's own RPC.`);
+  }
   if (!/^0x[0-9a-fA-F]{40}$/.test(VAULT)) die('set BRIDGE_VAULT to the deployed BoingBridgeVault address');
 
   const boing = createClient({ baseUrl: BOING_RPC });
@@ -235,14 +250,17 @@ async function printStatus(ctx) {
 
   // Claims need attestations from ⌈2n/3⌉ of the consensus validator set (boing.network bridge
   // quorum fix, 2026-12). Older nodes weighted by bonded stake instead; see the runbook.
+  // In open-validator (anchor) mode only the active anchors count, as for block commits.
   const vr = await boing.getValidators().catch(() => null);
-  const inSet = new Set((vr?.validators || []).filter((v) => v.in_set).map((v) => String(v.id).toLowerCase()));
+  const members = (vr?.validators || []).filter((v) => v.in_set);
+  const anchors = vr?.open ? members.filter((v) => v.kind === 'anchor') : [];
+  const inSet = new Set((anchors.length ? anchors : members).map((v) => String(v.id).toLowerCase()));
   let mine = 0;
   for (const a of edAttestors) {
     const id = bytesToHex(a.pub);
     const member = inSet.has(id);
     if (member) mine++;
-    log(member ? 'INFO' : 'WARN', `Ed25519 attestor ${id} ${member ? 'is in' : 'is NOT in'} the consensus validator set`);
+    log(member ? 'INFO' : 'WARN', `Ed25519 attestor ${id} ${member ? 'is in' : 'is NOT in'} the claim electorate (${anchors.length ? 'active anchors' : 'consensus validator set'})`);
   }
   if (vr && edAttestors.length) {
     const n = inSet.size;
@@ -328,7 +346,19 @@ async function passToBase(ctx, state) {
     const packed = hexlify(new Uint8Array(sigs.flatMap((s) => Array.from(getBytes(s)))));
     const v = vault.connect(baseSubmitter);
     const args = [boingChainId, lock.sourceTxHash, lock.lockNonce, lock.recipient, lock.mintAmount, packed];
-    await v.mintWithAttestation.staticCall(...args); // surfaces QuorumNotMet / IsPaused / caps before paying gas
+    try {
+      await v.mintWithAttestation.staticCall(...args); // surfaces QuorumNotMet / IsPaused / caps before paying gas
+    } catch (e) {
+      // A lock the vault will never accept as-is (over a cap) must not stall every later lock and
+      // claim behind it: park it for review, like MAX_MINT_AMOUNT. Transient errors still throw.
+      const name = e?.revert?.name;
+      if (name === 'MintCapExceeded' || name === 'MainnetCapsUnset') {
+        log('WARN', `${tag}: vault refuses it (${name}); NOT minted. Raise the cap or mint by hand after review.`);
+        state.refused.push({ kind: 'mint', reason: name, ...lock });
+        return;
+      }
+      throw e;
+    }
     const tx = await v.mintWithAttestation(...args);
     log('INFO', `${tag}: mint sent ${tx.hash}`);
     const rc = await tx.wait(1);
@@ -467,15 +497,21 @@ if (dryRun) log('INFO', 'DRY RUN: nothing will be signed or sent.');
 const state = await loadState();
 let failures = 0;
 for (;;) {
-  try {
-    if (direction !== 'to-boing') await passToBase(ctx, state);
-    if (direction !== 'to-base') await passToBoing(ctx, state);
-    failures = 0;
-  } catch (e) {
-    failures++;
-    log('ERROR', e?.shortMessage || e?.message || String(e));
-    if (mode === 'once') process.exit(1);
+  // Each direction fails on its own, so a stuck mint never holds up claims (and vice versa).
+  let failed = false;
+  for (const [dir, pass] of [['to-base', passToBase], ['to-boing', passToBoing]]) {
+    if (direction !== 'both' && direction !== dir) continue;
+    try {
+      await pass(ctx, state);
+    } catch (e) {
+      failed = true;
+      log('ERROR', `${dir}: ${e?.shortMessage || e?.message || String(e)}`);
+    }
   }
+  if (failed) {
+    failures++;
+    if (mode === 'once') process.exit(1);
+  } else failures = 0;
   if (mode === 'once') break;
   await sleep(Math.min(POLL_MS * 2 ** Math.min(failures, 5), 10 * 60_000));
 }
