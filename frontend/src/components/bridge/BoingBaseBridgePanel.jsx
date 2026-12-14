@@ -26,7 +26,8 @@ export default function BoingBaseBridgePanel() {
             Boing ↔ Base
           </h2>
           <p className="text-sm mt-1" style={muted}>
-            Inventory-free lock/mint · {BOING_BASE_BRIDGE_FEE_LABEL} fee · validator ⌈2/3⌉ stake
+            Inventory-free lock/mint · fees: Boing → Base about 1% ({BOING_BASE_BRIDGE_FEE_LABEL} on Boing plus
+            {BOING_BASE_BRIDGE_FEE_LABEL} on Base), Base → Boing {BOING_BASE_BRIDGE_FEE_LABEL} · validator ⌈2/3⌉
             attestation. Testnet only (Boing {BOING_NATIVE_L1_CHAIN_ID} ↔ Base Sepolia{' '}
             {BOING_BASE_BRIDGE_TESTNET.baseChainId}).
           </p>
@@ -68,11 +69,16 @@ export default function BoingBaseBridgePanel() {
               Submit <code>BridgeLockToBase</code> (locks BOING; {BOING_BASE_BRIDGE_FEE_LABEL} to
               treasury).
             </li>
-            <li>Validators attest; relayer calls Base vault <code>mintWithAttestation</code> → bBOING.</li>
+            <li>
+              Validators attest; relayer calls Base vault <code>mintWithAttestation</code> → bBOING (the vault
+              keeps another {BOING_BASE_BRIDGE_FEE_LABEL}).
+            </li>
           </>
         ) : (
           <>
-            <li>On Base Sepolia, burn bBOING via vault <code>burnToBoing</code>.</li>
+            <li>
+              On Base Sepolia, burn bBOING via vault <code>burnToBoing</code> ({BOING_BASE_BRIDGE_FEE_LABEL} fee).
+            </li>
             <li>Validators Ed25519-attest the burn (≥ ⌈2W/3⌉ stake).</li>
             <li>
               Submit <code>BridgeClaimFromBase</code> on Boing to unlock escrowed BOING.
