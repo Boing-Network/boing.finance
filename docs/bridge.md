@@ -75,15 +75,15 @@ printf '%s' "$LIFI_FEE_RECIPIENT_BTC" | wrangler secret put LIFI_FEE_RECIPIENT_B
 
 ## Native Boing ↔ Base bridge (testnet code shipped)
 
-**Not live on public testnet until operators deploy + activate.** Inventory-free lock/mint · **0.5%** fee · Base-first · validator **⌈2W/3⌉** stake.
+**Not live on public testnet until operators deploy; Boing activates it at block 300,000 (testnet-v0.1.36).** Inventory-free lock/mint · **0.5%** fee · Base-first · claims need **⌈2n/3⌉** of the counting validators' registered attestor keys, within Boing's per-claim and per-day caps.
 
 | Piece | Location | Status |
 |-------|----------|--------|
-| Base Sepolia vault + bBOING | `contracts/bridge/` (Foundry) | Code + 21 tests in CI; **deploy keys = Nico** |
+| Base Sepolia vault + bBOING | `contracts/bridge/` (Foundry) | Code + 27 tests in CI; owner = timelock (24 h) controlled by a Safe; **keys = Nico** |
 | Deploy | `scripts/bridge/deploy-base-sepolia.sh` (Foundry keystore, dry run by default) | Manual |
 | Attestor / relayer | `scripts/bridge/attest-relayer.mjs` (`check`, `once`, `run`, `--dry-run`) | Working; tested end to end against a local node + anvil |
 | Smoke lock | `scripts/bridge/smoke-lock.mjs` | For testing after activation |
-| Boing protocol txs | `boing.network` `BridgeLockToBase` (41) / `BridgeClaimFromBase` (42) | Activation-gated (`BOING_BRIDGE_ACTIVATION_HEIGHT` unset = off) |
+| Boing protocol txs | `boing.network` `BridgeLockToBase` (41) / `BridgeClaimFromBase` (42) / `BridgeSetAttestor` (50) | Testnet from block 300,000 (testnet-v0.1.36 preset) |
 | Finance UI | `/bridge` → **Boing ↔ Base** tab | Explains the flow; does not send locks/burns yet |
 
 ### Flows
@@ -97,12 +97,15 @@ No Boing-held market inventory. bBOING `totalSupply()` always equals the Boing e
 
 - **Pause:** a `guardian` key (or the owner) can `pause()`; only the owner can `unpause()`. Paused = no mints, no burns.
 - **Two-step ownership:** `transferOwnership` then `acceptOwnership` from the new owner.
+- **Timelocked owner (2026-12 hardening):** the deploy hands the vault to an OpenZeppelin `TimelockController` (24 h on testnet) whose only proposer and executor is a Safe. Swapping attestors, raising caps, changing the fee and unpausing all wait out the delay in public; the guardian can cancel a scheduled action. A mainnet vault refuses to mint unless its owner is a timelock with at least 48 h.
+- **Per-transfer cap both ways:** `maxPerMint` also caps each burn, so nobody can burn more than Boing's per-claim limit allows (testnet 10,000 BOING) and get stuck.
+- **Canonical signatures:** high-`s` ECDSA signatures are refused.
 - **Chain pairing fixed at deploy:** the constructor refuses a `localChainId` other than the chain it runs on, and mirrors Boing's pairing (6914 ↔ Base 8453 only, every other Boing chain ↔ Base Sepolia only). `boingChainId` is immutable, so the mainnet cap rule can't be switched off later.
 - **Attestor set:** at most 256 (the quorum bitmap width); a deactivated attestor can't sign; ⌈2/3⌉ of vault stake is required.
 
 ### What Nico must run
 
-Step by step, with every command: [bridge-deploy-runbook.md](bridge-deploy-runbook.md). In short: create keys in Foundry's keystore → `forge test` → dry-run then `--broadcast` the deploy → `attest-relayer.mjs check` / `once --dry-run` → run it as a service → set the Pages env → activation on Boing comes later in a node release that includes the claim quorum fix.
+Step by step, with every command: [bridge-deploy-runbook.md](bridge-deploy-runbook.md). In short: create keys in Foundry's keystore → `forge test` → dry-run then `--broadcast` the deploy → `attest-relayer.mjs check` / `once --dry-run` → run it as a service → set the Pages env → at block 300,000, register the claim attestor key from the validator (`boing bridge set-attestor`).
 
 See also: network `docs/BOING-BASE-BRIDGE.md` and the project pack `docs/boing-base-bridge-implementation.md`.
 

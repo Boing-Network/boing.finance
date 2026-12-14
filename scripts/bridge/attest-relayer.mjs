@@ -5,6 +5,9 @@
  *   node attest-relayer.mjs check            Validate config and print status. Signs and sends nothing. (default)
  *   node attest-relayer.mjs once [--dry-run] One pass over both directions, then exit.
  *   node attest-relayer.mjs run  [--dry-run] Keep polling (use under systemd / pm2 / a service).
+ *   node attest-relayer.mjs new-attestor-key <file>
+ *                                            Write a fresh Ed25519 attestor key to <file> (mode 600,
+ *                                            refuses to overwrite) and print only its public key.
  *
  * --dry-run finds work and prints what it would sign and send, without signing or sending.
  * --direction=to-base | to-boing           Only one direction (default: both).
@@ -12,13 +15,16 @@
  * Boing → Base: a successful `BridgeLockToBase` at a finalized Boing height → every configured
  *   secp256k1 attestor signs the vault's `mintDigest` → `mintWithAttestation` on Base.
  * Base → Boing: a `BurnedToBoing` event at a finalized Base block → every configured Ed25519
- *   attestor signs `bridge_burn_signable_hash` → `BridgeClaimFromBase` on Boing.
+ *   attestor signs `bridge_burn_signable_hash` → `BridgeClaimFromBase` on Boing. The Ed25519 keys
+ *   are dedicated attestor keys that each validator registered on chain (`BridgeSetAttestor`,
+ *   boing.network testnet-v0.1.36), never the validator's consensus key.
  * Both sides re-check on-chain "already consumed" state before signing, so re-runs are harmless.
  *
  * Keys are read from files, never from chat or the repo. See docs/bridge-deploy-runbook.md and
  * relayer.env.example for every variable.
  */
 import { readFile, writeFile, rename } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as ed from '@noble/ed25519';
 import { Contract, JsonRpcProvider, Wallet, getAddress, getBytes, hexlify } from 'ethers';
@@ -59,6 +65,7 @@ const VAULT_ABI = [
   'function validatorIndexPlusOne(address) view returns (uint256)',
   'function maxTotalSupply() view returns (uint256)',
   'function maxPerMint() view returns (uint256)',
+  'function ownerTimelockDelay() view returns (uint256)',
   'function mintDigest(uint64,bytes32,uint64,address,uint256,uint64) view returns (bytes32)',
   'function attestationId(bytes32) pure returns (bytes32)',
   'function mintConsumed(bytes32) view returns (bool)',
@@ -70,6 +77,24 @@ const VAULT_ABI = [
 // ---- CLI / env ------------------------------------------------------------------------------
 
 const argv = process.argv.slice(2);
+
+if (argv[0] === 'new-attestor-key') {
+  const file = argv[1];
+  if (!file) {
+    console.error('usage: node attest-relayer.mjs new-attestor-key <file>');
+    process.exit(2);
+  }
+  const sk = randomBytes(32);
+  // `wx`: fail if the file exists, so an existing key is never overwritten.
+  await writeFile(file, `${Buffer.from(sk).toString('hex')}\n`, { mode: 0o600, flag: 'wx' });
+  const pub = await ed.getPublicKeyAsync(sk);
+  console.log(`Wrote a new Ed25519 attestor key to ${file} (mode 600).`);
+  console.log(`Public key: 0x${Buffer.from(pub).toString('hex')}`);
+  console.log('Register it from the validator once the bridge is active (boing.network docs/BOING-BASE-BRIDGE.md):');
+  console.log(`  boing bridge set-attestor --attestor 0x${Buffer.from(pub).toString('hex')} --secret-file <validator key file>`);
+  process.exit(0);
+}
+
 const mode = ['check', 'once', 'run'].find((m) => argv.includes(m)) || 'check';
 const dryRun = argv.includes('--dry-run');
 const direction = (argv.find((a) => a.startsWith('--direction=')) || '--direction=both').split('=')[1];
@@ -92,6 +117,27 @@ const MAX_CLAIM_AMOUNT = env.MAX_CLAIM_AMOUNT ? BigInt(env.MAX_CLAIM_AMOUNT) : n
 // confirmed by independent Base RPCs (other providers) before it is signed. Comma-separated.
 const BASE_VERIFY_RPCS = parseKeyList(env.BASE_VERIFY_RPCS || '');
 const ALLOW_SINGLE_BASE_RPC = env.ALLOW_SINGLE_BASE_RPC === '1';
+// Bridge hardening 2026-12 (audit M3): the relayer refuses to load a validator's consensus key as
+// a claim attestor. Register a separate key with `boing bridge set-attestor` instead. Escape hatch
+// for rehearsals on nodes older than testnet-v0.1.36 only.
+const ALLOW_CONSENSUS_KEY = env.ALLOW_CONSENSUS_KEY === '1';
+
+/** Plain JSON-RPC call to the Boing node (for methods newer than the SDK's client). */
+async function boingRpc(method, params = []) {
+  const res = await fetch(BOING_RPC, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  const body = await res.json();
+  if (body.error) throw new Error(`${method}: ${body.error.message || JSON.stringify(body.error)}`);
+  return body.result;
+}
+
+/** `boing_getBridgeStatus`, or null on nodes older than testnet-v0.1.36. */
+async function bridgeStatus() {
+  return boingRpc('boing_getBridgeStatus').catch(() => null);
+}
 
 function log(level, msg, extra) {
   const line = `${new Date().toISOString()} ${level.padEnd(5)} ${msg}`;
@@ -138,7 +184,7 @@ async function loadEd25519Secrets() {
   const out = [];
   for (const k of await readSecretList('ATTESTOR_ED25519_SECRETS_FILE', 'ATTESTOR_ED25519_SECRETS', 'Ed25519 secrets')) {
     const sk = hexToBytes(k);
-    if (sk.length !== 32) die('each Ed25519 secret must be 32 bytes of hex (the validator key format)');
+    if (sk.length !== 32) die('each Ed25519 secret must be 32 bytes of hex');
     out.push({ sk, pub: await ed.getPublicKeyAsync(sk) });
   }
   return out;
@@ -231,6 +277,7 @@ async function setup() {
 
   const ecdsa = await loadEcdsaWallets(provider);
   const edAttestors = await loadEd25519Secrets();
+  await refuseConsensusKeys(boing, edAttestors);
   const baseSubmitter = await loadBaseSubmitter(provider, ecdsa);
   const boingSubmitter = await loadBoingSubmitter(edAttestors);
 
@@ -239,6 +286,27 @@ async function setup() {
     verifiers, claimsBlocked: claimsNeedVerifier && !ALLOW_SINGLE_BASE_RPC,
     escrow: bridgeEscrowAccount(),
   };
+}
+
+/** Stop if a loaded Ed25519 attestor key is a validator's consensus key (see ALLOW_CONSENSUS_KEY). */
+async function refuseConsensusKeys(boing, edAttestors) {
+  if (edAttestors.length === 0) return;
+  const vr = await boing.getValidators().catch(() => null);
+  const validatorIds = new Set((vr?.validators || []).map((v) => String(v.id).toLowerCase()));
+  for (const a of edAttestors) {
+    const id = bytesToHex(a.pub);
+    if (!validatorIds.has(id)) continue;
+    if (ALLOW_CONSENSUS_KEY) {
+      log('WARN', `ALLOW_CONSENSUS_KEY=1: Ed25519 key ${id} is a validator's consensus key. Rehearsal only.`);
+      continue;
+    }
+    die(
+      `Ed25519 key ${id} in ATTESTOR_ED25519_SECRETS_FILE is a validator's consensus key. ` +
+        'Generate a separate attestor key, register it from the validator with ' +
+        '`boing bridge set-attestor --attestor <its public key> --secret-file <validator key file>` ' +
+        '(runbook, "Attestor key"), and load only the attestor key here.',
+    );
+  }
 }
 
 async function printStatus(ctx) {
@@ -252,6 +320,9 @@ async function printStatus(ctx) {
     vault.validatorCount(), vault.maxTotalSupply(), vault.maxPerMint(),
   ]);
   log('INFO', `Vault ${vault.target} on Base ${baseChainId}`, { owner, guardian, token, paused, feeBps, totalStake, validators: count, maxTotalSupply: capT, maxPerMint: capM });
+  const ownerDelay = await vault.ownerTimelockDelay().catch(() => null);
+  if (ownerDelay === 0n) log('WARN', `vault owner ${owner} is not a timelock: one key can swap the attestors and mint. Hand it to the Safe's timelock (runbook, "Owner handover").`);
+  else if (ownerDelay != null) log('INFO', `vault owner is a timelock with a ${ownerDelay} s delay`);
   if (paused) log('WARN', 'vault is PAUSED: mints and burns revert until the owner calls unpause().');
   if (totalStake === 0n) log('WARN', 'vault has no attestors yet: run replaceValidatorSet (see runbook step 4).');
 
@@ -271,24 +342,34 @@ async function printStatus(ctx) {
     log('WARN', `loaded ECDSA attestors hold ${signed}/${totalStake} vault stake, below 2/3: mints will revert QuorumNotMet.`);
   }
 
-  // Claims need attestations from ⌈2n/3⌉ of the consensus validator set (boing.network bridge
-  // quorum fix, 2026-12). Older nodes weighted by bonded stake instead; see the runbook.
-  // In open-validator (anchor) mode only the active anchors count, as for block commits.
-  const vr = await boing.getValidators().catch(() => null);
-  const members = (vr?.validators || []).filter((v) => v.in_set);
-  const anchors = vr?.open ? members.filter((v) => v.kind === 'anchor') : [];
-  const inSet = new Set((anchors.length ? anchors : members).map((v) => String(v.id).toLowerCase()));
-  let mine = 0;
-  for (const a of edAttestors) {
-    const id = bytesToHex(a.pub);
-    const member = inSet.has(id);
-    if (member) mine++;
-    log(member ? 'INFO' : 'WARN', `Ed25519 attestor ${id} ${member ? 'is in' : 'is NOT in'} the claim electorate (${anchors.length ? 'active anchors' : 'consensus validator set'})`);
-  }
-  if (vr && edAttestors.length) {
-    const n = inSet.size;
-    const need = Math.ceil((2 * n) / 3);
-    log(mine >= need ? 'INFO' : 'WARN', `claim quorum: ${mine} of ${n} validators loaded, need ${need}`);
+  // Claims need attestations from ⌈2n/3⌉ of the counting validators (the active anchors in
+  // anchor mode), each signed with the attestor key that validator registered on chain.
+  const bs = await bridgeStatus();
+  if (!bs) {
+    log('WARN', 'Boing node has no boing_getBridgeStatus (older than testnet-v0.1.36): attestor registration and claim caps cannot be checked.');
+  } else {
+    const attestors = bs.claim_quorum?.attestors || [];
+    const byKey = new Map(attestors.map((a) => [String(a.attestor).toLowerCase(), a]));
+    let mine = 0;
+    for (const a of edAttestors) {
+      const id = bytesToHex(a.pub);
+      const hit = byKey.get(id);
+      if (hit) mine++;
+      log(hit ? 'INFO' : 'WARN', hit
+        ? `Ed25519 attestor ${id} signs claims for validator ${hit.validator}`
+        : `Ed25519 attestor ${id} is NOT the registered attestor of any counting validator; its signatures won't count. Register it with \`boing bridge set-attestor\`.`);
+    }
+    for (const a of attestors) {
+      if (!a.registered) log('WARN', `validator ${a.validator} has no registered attestor key: only its consensus key can sign its claims. Register one (runbook, "Attestor key").`);
+    }
+    if (edAttestors.length) {
+      log(mine >= bs.claim_quorum.needed ? 'INFO' : 'WARN', `claim quorum: ${mine} of ${bs.claim_quorum.counting} counting validators loaded, need ${bs.claim_quorum.needed}`);
+    }
+    const lim = bs.claim_limits;
+    if (lim) log('INFO', `Boing claim limits: ${lim.per_claim} per claim, ${lim.per_day} per UTC day (${lim.remaining_in_window} left today)`);
+    if (lim && (capM === 0n || capM > BigInt(lim.per_claim))) {
+      log('WARN', `vault maxPerMint (${capM}) is above the Boing per-claim limit (${lim.per_claim}): a burn above ${lim.per_claim} could never be claimed. Schedule setMintCaps through the timelock.`);
+    }
   }
   if (edAttestors.length === 0) log('WARN', 'no Ed25519 attestor secrets loaded (Base → Boing claims need them).');
 
@@ -437,6 +518,12 @@ async function handleBurn(ctx, state, l) {
     log('ERROR', `${tag}: burn id does not match its fields (expected ${expectId}); NOT signed`);
     return;
   }
+  const bs = await bridgeStatus();
+  if (bs?.claim_limits && netAmount > BigInt(bs.claim_limits.per_claim)) {
+    log('ERROR', `${tag}: above the Boing per-claim limit ${bs.claim_limits.per_claim}; it can't be claimed on chain. Set aside for manual review.`);
+    state.refused.push({ kind: 'claim', reason: 'per-claim limit', burnId, burnNonce, boingRecipient, netAmount, tx: l.transactionHash });
+    return;
+  }
   if (MAX_CLAIM_AMOUNT != null && netAmount > MAX_CLAIM_AMOUNT) {
     log('WARN', `${tag}: above MAX_CLAIM_AMOUNT; NOT signed. Claim it by hand after review.`);
     state.refused.push({ kind: 'claim', burnId, burnNonce, boingRecipient, netAmount, tx: l.transactionHash });
@@ -457,6 +544,11 @@ async function handleBurn(ctx, state, l) {
 
   const esc = await boing.getAccount(bytesToHex(escrow));
   if (BigInt(esc.balance) < netAmount) throw new Error(`${tag}: Boing escrow holds ${esc.balance}, less than ${netAmount}`);
+  // The chain allows only so much per UTC day of block time. Wait (retried each pass, in order)
+  // rather than send a claim that would fail.
+  if (bs?.claim_limits && netAmount > BigInt(bs.claim_limits.remaining_in_window)) {
+    throw new Error(`${tag}: today's Boing claim limit has ${bs.claim_limits.remaining_in_window} left; retrying after the next UTC midnight (block time)`);
+  }
 
   const digest = burnSignableHash({ boingChainId, sourceChainId: baseChainId, burnId: burnIdB, burnNonce, recipient, amount: netAmount });
   if (dryRun) {

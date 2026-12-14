@@ -62,8 +62,19 @@ contract BoingBridgeVault {
     uint64 public constant BOING_MAINNET_CHAIN_ID = 6914;
     /// @dev Max bBOING outstanding after a mint (gross amount, fee included). 0 = uncapped (testnet only).
     uint256 public maxTotalSupply;
-    /// @dev Max gross amount of one mint. 0 = uncapped (testnet only).
+    /// @dev Max gross amount of one mint, and of one burn. 0 = uncapped (testnet only). Keep it at
+    /// or below the Boing chain's per-claim limit (testnet 10,000 BOING, mainnet 25,000): a larger
+    /// burn could never be claimed on Boing.
     uint256 public maxPerMint;
+
+    /// @dev A mainnet vault mints only while its owner is a timelock (`getMinDelay()`) with at
+    /// least this delay, so a compromised owner can't swap the attestor set, raise the caps or
+    /// unpause without a public, cancellable waiting period (bridge hardening 2026-12, audit M1).
+    uint256 public constant MAINNET_MIN_OWNER_DELAY = 48 hours;
+
+    /// @dev Upper bound of a canonical ECDSA `s` (secp256k1 n / 2).
+    uint256 internal constant SECP256K1_HALF_N =
+        0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
@@ -111,6 +122,8 @@ contract BoingBridgeVault {
     error IsPaused();
     error TooManyValidators();
     error UnpairedChain();
+    error MainnetOwnerNotTimelocked();
+    error BurnCapExceeded();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert OnlyOwner();
@@ -305,6 +318,8 @@ contract BoingBridgeVault {
     function burnToBoing(uint256 amount, bytes32 boingRecipient) external whenNotPaused {
         if (amount == 0) revert ZeroAmount();
         if (boingRecipient == bytes32(0)) revert ZeroAddress();
+        // Boing caps each claim (bridge hardening 2026-12), so refuse a burn it could never pay out.
+        if (maxPerMint != 0 && amount > maxPerMint) revert BurnCapExceeded();
 
         (uint256 net, uint256 fee) = _splitFee(amount);
         token.burn(msg.sender, amount);
@@ -341,6 +356,19 @@ contract BoingBridgeVault {
         }
         if (maxPerMint != 0 && amount > maxPerMint) revert MintCapExceeded();
         if (maxTotalSupply != 0 && token.totalSupply() + amount > maxTotalSupply) revert MintCapExceeded();
+        if (boingChainId == BOING_MAINNET_CHAIN_ID && ownerTimelockDelay() < MAINNET_MIN_OWNER_DELAY) {
+            revert MainnetOwnerNotTimelocked();
+        }
+    }
+
+    /// @notice The owner's timelock delay in seconds, or 0 when the owner is not a timelock
+    /// (an EOA, or a contract without `getMinDelay()`).
+    function ownerTimelockDelay() public view returns (uint256) {
+        address o = owner;
+        if (o.code.length == 0) return 0;
+        (bool ok, bytes memory ret) = o.staticcall(abi.encodeWithSignature("getMinDelay()"));
+        if (!ok || ret.length != 32) return 0;
+        return abi.decode(ret, (uint256));
     }
 
     function _splitFee(uint256 amount) internal view returns (uint256 net, uint256 fee) {
@@ -395,6 +423,9 @@ contract BoingBridgeVault {
         }
         if (v < 27) v += 27;
         if (v != 27 && v != 28) revert BadSignature();
+        // Canonical (low-s) signatures only (audit L3). Harmless before, since consumption is keyed
+        // on the digest, but it keeps one valid signature per signer and digest.
+        if (uint256(s) > SECP256K1_HALF_N) revert BadSignature();
         address recovered = ecrecover(ethHash, v, r, s);
         if (recovered == address(0)) revert BadSignature();
         return recovered;
