@@ -4,6 +4,11 @@ pragma solidity ^0.8.24;
 import {Test, Vm} from "forge-std/Test.sol";
 import {BridgedBoing} from "../src/BridgedBoing.sol";
 import {BoingBridgeVault} from "../src/BoingBridgeVault.sol";
+import {TimelockController} from "@openzeppelin/contracts/governance/TimelockController.sol";
+import {BridgeOwnerHandover} from "../script/BridgeOwnerHandover.sol";
+
+/// Stand-in for a Safe: any contract can hold the timelock roles; the test pranks as it.
+contract FakeSafe {}
 
 contract BoingBridgeVaultTest is Test {
     BridgedBoing internal token;
@@ -24,6 +29,9 @@ contract BoingBridgeVaultTest is Test {
 
     function setUp() public {
         vm.chainId(BASE_SEPOLIA);
+        // A real block time: the timelock treats timestamp 1 as "done", so a delay-0 handover
+        // can't run at Foundry's default block.timestamp of 1.
+        vm.warp(1_800_000_000);
         v1 = vm.addr(v1Sk);
         v2 = vm.addr(v2Sk);
         v3 = vm.addr(v3Sk);
@@ -214,6 +222,7 @@ contract BoingBridgeVaultTest is Test {
     function test_mint_caps_bound_per_mint_and_total_supply() public {
         (BoingBridgeVault mv, BridgedBoing mt) = _mainnetVault();
         mv.setMintCaps(15 ether, 10 ether);
+        BridgeOwnerHandover.handOver(mv, address(this), address(new FakeSafe()), address(0), 48 hours);
 
         // Signatures are built before expectRevert: _mainnetSigs calls mv.mintDigest, which would
         // otherwise be the "next call" expectRevert checks.
@@ -363,5 +372,162 @@ contract BoingBridgeVaultTest is Test {
         }
         // Boing unlocks `net`; supply drops by exactly `net`, so supply still equals escrow.
         assertEq(token.totalSupply(), escrowed - net);
+    }
+
+    // ---- Bridge hardening 2026-12: timelocked owner behind a Safe, canonical signatures ----
+
+    function test_mainnet_vault_mints_only_while_owner_is_a_48h_timelock() public {
+        bytes32 src = bytes32(uint256(0x4848));
+        (BoingBridgeVault mv,) = _mainnetVault();
+        mv.setMintCaps(100 ether, 10 ether);
+        assertEq(mv.ownerTimelockDelay(), 0);
+        bytes memory sigs = _mainnetSigs(mv, src, 1, 1 ether);
+        vm.expectRevert(BoingBridgeVault.MainnetOwnerNotTimelocked.selector);
+        mv.mintWithAttestation(6914, src, 1, alice, 1 ether, sigs);
+
+        // A 24 h timelock is not enough on mainnet.
+        BridgeOwnerHandover.handOver(mv, address(this), address(new FakeSafe()), address(0), 24 hours);
+        assertEq(mv.ownerTimelockDelay(), 24 hours);
+        vm.expectRevert(BoingBridgeVault.MainnetOwnerNotTimelocked.selector);
+        mv.mintWithAttestation(6914, src, 1, alice, 1 ether, sigs);
+
+        (BoingBridgeVault mv2, BridgedBoing mt2) = _mainnetVault();
+        mv2.setMintCaps(100 ether, 10 ether);
+        BridgeOwnerHandover.handOver(mv2, address(this), address(new FakeSafe()), address(0), 48 hours);
+        mv2.mintWithAttestation(6914, src, 1, alice, 1 ether, _mainnetSigs(mv2, src, 1, 1 ether));
+        assertEq(mt2.totalSupply(), 1 ether);
+    }
+
+    function test_handover_owner_actions_need_safe_schedule_and_the_delay() public {
+        address safe = address(new FakeSafe());
+        address guardian = address(0x6A4D);
+        TimelockController tl = BridgeOwnerHandover.handOver(vault, address(this), safe, guardian, 24 hours);
+        assertEq(vault.owner(), address(tl));
+        assertEq(vault.ownerTimelockDelay(), 24 hours);
+
+        // The deployer kept nothing.
+        vm.expectRevert(BoingBridgeVault.OnlyOwner.selector);
+        vault.setMintCaps(1, 1);
+        assertFalse(tl.hasRole(tl.DEFAULT_ADMIN_ROLE(), address(this)));
+        assertFalse(tl.hasRole(tl.PROPOSER_ROLE(), address(this)));
+        assertFalse(tl.hasRole(tl.EXECUTOR_ROLE(), address(this)));
+        assertFalse(tl.hasRole(tl.CANCELLER_ROLE(), address(this)));
+        assertTrue(tl.hasRole(tl.CANCELLER_ROLE(), guardian));
+        assertFalse(tl.hasRole(tl.PROPOSER_ROLE(), guardian));
+
+        bytes memory caps = abi.encodeCall(BoingBridgeVault.setMintCaps, (1_000 ether, 100 ether));
+        vm.prank(alice);
+        vm.expectRevert();
+        tl.schedule(address(vault), 0, caps, bytes32(0), bytes32(0), 24 hours);
+
+        // Shorter than the delay is refused.
+        vm.prank(safe);
+        vm.expectRevert();
+        tl.schedule(address(vault), 0, caps, bytes32(0), bytes32(0), 24 hours - 1);
+
+        vm.prank(safe);
+        tl.schedule(address(vault), 0, caps, bytes32(0), bytes32(0), 24 hours);
+        vm.warp(block.timestamp + 24 hours - 1);
+        vm.prank(safe);
+        vm.expectRevert();
+        tl.execute(address(vault), 0, caps, bytes32(0), bytes32(0));
+
+        vm.warp(block.timestamp + 1);
+        // Only the Safe executes.
+        vm.prank(alice);
+        vm.expectRevert();
+        tl.execute(address(vault), 0, caps, bytes32(0), bytes32(0));
+        vm.prank(safe);
+        tl.execute(address(vault), 0, caps, bytes32(0), bytes32(0));
+        assertEq(vault.maxTotalSupply(), 1_000 ether);
+        assertEq(vault.maxPerMint(), 100 ether);
+
+    }
+
+    function test_guardian_cancels_a_scheduled_attestor_swap_and_can_still_pause() public {
+        address safe = address(new FakeSafe());
+        address guardian = address(0x6A4D);
+        TimelockController tl = BridgeOwnerHandover.handOver(vault, address(this), safe, guardian, 24 hours);
+        vm.prank(address(tl));
+        vault.setGuardian(guardian);
+
+        bytes memory swap = _swapToAlice();
+        vm.prank(safe);
+        tl.schedule(address(vault), 0, swap, bytes32(0), bytes32(uint256(1)), 24 hours);
+        bytes32 id = tl.hashOperation(address(vault), 0, swap, bytes32(0), bytes32(uint256(1)));
+        vm.prank(guardian);
+        tl.cancel(id);
+        vm.warp(block.timestamp + 24 hours);
+        vm.prank(safe);
+        vm.expectRevert();
+        tl.execute(address(vault), 0, swap, bytes32(0), bytes32(uint256(1)));
+        assertEq(vault.validatorCount(), 3);
+
+        vm.prank(guardian);
+        vault.pause();
+        assertTrue(vault.paused());
+    }
+
+    function _swapToAlice() internal view returns (bytes memory) {
+        address[] memory evil = new address[](1);
+        evil[0] = alice;
+        uint128[] memory w = new uint128[](1);
+        w[0] = 1;
+        return abi.encodeCall(BoingBridgeVault.replaceValidatorSet, (evil, w));
+    }
+
+    function test_handover_refuses_a_safe_without_code() public {
+        Harness h = new Harness();
+        vault.transferOwnership(address(h));
+        h.accept(vault);
+        vm.expectRevert(bytes("handover: Safe address has no code (deploy the Safe first)"));
+        h.handOver(vault, address(0x5AFE), 24 hours);
+    }
+
+    function test_high_s_signature_rejected() public {
+        bytes32 src = bytes32(uint256(0x515));
+        bytes memory low = _signMint(v1Sk, src, 9, alice, 10 ether);
+        bytes memory s2 = _signMint(v2Sk, src, 9, alice, 10 ether);
+        bytes memory high = _toHighS(low);
+        vm.expectRevert(BoingBridgeVault.BadSignature.selector);
+        vault.mintWithAttestation(BOING_TESTNET, src, 9, alice, 10 ether, bytes.concat(high, s2));
+        vault.mintWithAttestation(BOING_TESTNET, src, 9, alice, 10 ether, bytes.concat(low, s2));
+    }
+
+    /// The same signature with `s` mirrored to the upper half (still a valid ECDSA signature).
+    function _toHighS(bytes memory sig) internal pure returns (bytes memory) {
+        bytes32 r;
+        bytes32 sLow;
+        uint8 v;
+        assembly ("memory-safe") {
+            r := mload(add(sig, 32))
+            sLow := mload(add(sig, 64))
+            v := byte(0, mload(add(sig, 96)))
+        }
+        uint256 n = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+        return abi.encodePacked(r, bytes32(n - uint256(sLow)), v == 27 ? uint8(28) : uint8(27));
+    }
+
+    function test_burn_above_the_per_transfer_cap_is_refused() public {
+        bytes32 src = bytes32(uint256(0xB0B));
+        bytes memory sigs = bytes.concat(_signMint(v1Sk, src, 3, alice, 100 ether), _signMint(v2Sk, src, 3, alice, 100 ether));
+        vault.mintWithAttestation(BOING_TESTNET, src, 3, alice, 100 ether, sigs);
+        vault.setMintCaps(1_000 ether, 10 ether);
+        vm.startPrank(alice);
+        vm.expectRevert(BoingBridgeVault.BurnCapExceeded.selector);
+        vault.burnToBoing(10 ether + 1, bytes32(uint256(1)));
+        vault.burnToBoing(10 ether, bytes32(uint256(1)));
+        vm.stopPrank();
+    }
+}
+
+/// Calls the handover library from a separate contract, so `expectRevert` sees one external call.
+contract Harness {
+    function accept(BoingBridgeVault vault) external {
+        vault.acceptOwnership();
+    }
+
+    function handOver(BoingBridgeVault vault, address safe, uint256 delay) external {
+        BridgeOwnerHandover.handOver(vault, address(this), safe, address(0), delay);
     }
 }

@@ -4,29 +4,30 @@ For the operator (Nico). Every step that signs runs on your own machine with you
 here asks you to paste a key anywhere: keys live in Foundry's encrypted keystore or in `chmod 600`
 files that only the relayer reads.
 
-*Written 2026-12-13. Contracts: `contracts/bridge/`. Relayer: `scripts/bridge/`. Protocol side:
+*Written 2026-12-13, updated 2026-12-14 for the bridge hardening (timelocked Safe owner, separate
+claim attestor key, chain-side claim caps). Contracts: `contracts/bridge/`. Relayer: `scripts/bridge/`. Protocol side:
 boing.network `docs/BOING-BASE-BRIDGE.md`.*
 
 ## What you end up with
 
 | Piece | Where | Who holds the key |
 |-------|-------|-------------------|
-| `BridgedBoing` (bBOING) + `BoingBridgeVault` | Base Sepolia (84532) | Deployer = vault owner (keystore) |
+| `BridgedBoing` (bBOING) + `BoingBridgeVault` | Base Sepolia (84532) | Owner = a `TimelockController` (24 h delay) |
+| Safe (2-of-3 suggested) | Base Sepolia | The only proposer and executor on the timelock: three keys of yours on separate devices |
+| Deployer key | Your machine | Used once for the deploy, keeps no role afterwards |
 | Attestor secp256k1 key, registered on the vault | Relayer host | Relayer (keystore + password file) |
-| Boing validator Ed25519 key (signs claims) | Relayer host, next to the validator | Relayer (key file) |
-| Guardian key (may pause, can't unpause) | Optional, anywhere | You |
+| Claim attestor Ed25519 key, registered on Boing with `BridgeSetAttestor` | Relayer host | Relayer (key file). **Not** the validator's consensus key |
+| Guardian key (may pause at once, and cancel a scheduled owner action; can't unpause) | Anywhere | You |
 | Relayer process | Same server as the testnet validator | — |
 
 ## Order of operations
 
 1. Steps 1–8 below (deploy and dry-run the relayer) can happen any time. They touch only Base Sepolia.
-2. **Activation on Boing is a separate, later step** (step 9). It needs a node release that contains
-   the bridge quorum fix (boing.network PR "bridge: claim quorum = consensus validator set") and a
-   pinned activation height, like the 260,000 upgrade. Do not set `BOING_BRIDGE_ACTIVATION_HEIGHT`
-   by hand on the live testnet: today's nodes would refuse every claim (the anchor validator has no
-   bonded stake) and would let anyone who bonds 2/3 of stake sign claims.
-3. Wait until after the anchor key rotation at block 225,000 before step 7, so the relayer gets the
-   new anchor key, not the retiring one.
+2. **Activation on Boing** is pinned at block **300,000** by boing.network testnet-v0.1.36 (step 9).
+   Do not set `BOING_BRIDGE_ACTIVATION_HEIGHT` by hand: a testnet node refuses a value different from
+   the pinned one.
+3. The claim attestor key can only be registered once the bridge is active (from block 300,000), so
+   step 6b happens then, before the relayer signs its first claim.
 
 ## 0. Tools
 
@@ -52,7 +53,7 @@ cast wallet import boing-bridge-deployer --interactive   # paste the key, choose
 cast wallet new
 cast wallet import boing-bridge-attestor --interactive
 
-# Optional guardian (can pause the vault in an incident).
+# Guardian (can pause the vault and cancel a scheduled owner action in an incident).
 cast wallet new
 cast wallet import boing-bridge-guardian --interactive
 
@@ -61,11 +62,16 @@ cast wallet list   # shows the three accounts; addresses: cast wallet address --
 
 Fund the deployer and the attestor addresses from a Base Sepolia faucet.
 
+**Create the Safe** at [app.safe.global](https://app.safe.global) on Base Sepolia: 2-of-3, with three
+owner keys of yours on separate devices (for example a hardware wallet, your desktop wallet, and an
+offline backup). Losing one key then neither stops you nor lets anyone else act. You can change the
+owners later from the Safe itself. Note its address for `SAFE`.
+
 ## 2. Test the contracts
 
 ```bash
 cd contracts/bridge
-forge test            # 21 tests, all should pass
+forge test            # 27 tests, all should pass
 ```
 
 ## 3. Dry-run the deploy
@@ -76,7 +82,12 @@ export DEPLOYER=$(cast wallet address --account boing-bridge-deployer)
 export FEE_RECIPIENT=0x...            # EVM wallet that receives the 0.5% bBOING fee
 export VALIDATOR_SIGNERS=$(cast wallet address --account boing-bridge-attestor)
 export VALIDATOR_STAKES=100           # one attestor holds all vault stake on testnet
-export GUARDIAN=$(cast wallet address --account boing-bridge-guardian)   # or leave unset
+export GUARDIAN=$(cast wallet address --account boing-bridge-guardian)
+export SAFE=0x...                     # your Safe on Base Sepolia (it must already exist)
+# Defaults, change only if you mean to:
+# export OWNER_TIMELOCK_DELAY=86400               # 24 h
+# export MAX_PER_MINT=10000000000000000000000     # 10,000 bBOING per mint and per burn (= Boing per-claim limit)
+# export MAX_TOTAL_SUPPLY=250000000000000000000000 # 250,000 bBOING outstanding
 
 ./scripts/bridge/deploy-base-sepolia.sh        # simulates; asks for the keystore password; sends nothing
 ```
@@ -90,11 +101,15 @@ The dry run checks the RPC is chain 84532, runs `forge test`, and prints the add
 ```
 
 One run deploys bBOING and the vault, wires them (`setVault`), registers the attestor with
-`replaceValidatorSet`, and sets the guardian. Write down from the log, or from
+`replaceValidatorSet`, sets the guardian and the mint caps, then **hands the vault to a timelock**:
+it deploys an OpenZeppelin `TimelockController`, has it accept ownership, raises its delay to 24 h,
+gives your Safe the proposer, executor and canceller roles (and the guardian the canceller role), and
+the deployer gives up every role. The script stops if any of that doesn't hold. Write down from the log, or from
 `contracts/bridge/broadcast/DeployBaseSepolia.s.sol/84532/run-latest.json`:
 
 - `BridgedBoing` address
 - `BoingBridgeVault` address
+- the timelock address (`timelock (owner)`)
 - the block number of the deploy (`BASE_START_BLOCK` for the relayer)
 
 Optional, verify on Basescan: `forge verify-contract <address> src/BoingBridgeVault.sol:BoingBridgeVault --chain base-sepolia --etherscan-api-key $BASESCAN_API_KEY --constructor-args $(cast abi-encode "constructor(address,address,uint64,uint64,uint16)" <token> $FEE_RECIPIENT 6913 84532 50)`.
@@ -103,11 +118,37 @@ Optional, verify on Basescan: `forge verify-contract <address> src/BoingBridgeVa
 
 ```bash
 V=0x...   # vault
-cast call $V "owner()(address)"        --rpc-url $BASE_SEPOLIA_RPC
+cast call $V "owner()(address)"        --rpc-url $BASE_SEPOLIA_RPC   # the timelock
+cast call $V "ownerTimelockDelay()(uint256)" --rpc-url $BASE_SEPOLIA_RPC   # 86400
+cast call $V "maxPerMint()(uint256)"   --rpc-url $BASE_SEPOLIA_RPC   # 10000e18
 cast call $V "boingChainId()(uint64)"  --rpc-url $BASE_SEPOLIA_RPC   # 6913
 cast call $V "totalStake()(uint256)"   --rpc-url $BASE_SEPOLIA_RPC   # 100
 cast call $V "paused()(bool)"          --rpc-url $BASE_SEPOLIA_RPC   # false
 ```
+
+## 5b. Owner actions go through the Safe and wait 24 h
+
+Every owner function (`replaceValidatorSet`, `upsertValidator`, `setMintCaps`, `setFeeBps`,
+`setFeeRecipient`, `setGuardian`, `unpause`, `transferOwnership`) is now two Safe transactions to the
+**timelock**, a day apart. Anyone can watch the pending action on chain during the wait, and the guardian
+(or the Safe) can cancel it.
+
+```bash
+T=0x...   # timelock
+DATA=$(cast calldata "setMintCaps(uint256,uint256)" 250000000000000000000000 10000000000000000000000)
+SALT=0x$(openssl rand -hex 32)
+# 1. In the Safe (Transaction Builder → custom data), to = $T, value 0, data =
+cast calldata "schedule(address,uint256,bytes,bytes32,bytes32,uint256)" $V 0 $DATA 0x0000000000000000000000000000000000000000000000000000000000000000 $SALT 86400
+# 2. After 24 h, the same with execute:
+cast calldata "execute(address,uint256,bytes,bytes32,bytes32)" $V 0 $DATA 0x0000000000000000000000000000000000000000000000000000000000000000 $SALT
+# Cancel during the wait (Safe or guardian): id = hashOperation(...) with the same arguments
+cast call $T "hashOperation(address,uint256,bytes,bytes32,bytes32)(bytes32)" $V 0 $DATA 0x0000000000000000000000000000000000000000000000000000000000000000 $SALT --rpc-url $BASE_SEPOLIA_RPC
+cast send $T "cancel(bytes32)" <id> --account boing-bridge-guardian --rpc-url $BASE_SEPOLIA_RPC
+```
+
+Keep `maxPerMint` at or below the Boing per-claim limit (testnet 10,000 BOING): the vault refuses
+burns above `maxPerMint`, because Boing could never pay them out. A mainnet vault also refuses to
+mint unless its owner is a timelock with at least a 48 h delay.
 
 ## 6. Set up the relayer (on the validator's server)
 
@@ -117,16 +158,30 @@ npm ci
 mkdir -p ~/.boing-bridge && chmod 700 ~/.boing-bridge
 # Attestor keystore password, one line, no trailing spaces:
 read -rs PW && printf '%s\n' "$PW" > ~/.boing-bridge/attestor.password && unset PW
-# The validator's Ed25519 key (the same 32-byte hex the node uses as BOING_VALIDATOR_KEY):
-cp /path/to/validator.key ~/.boing-bridge/validator-ed25519.key
+# A NEW Ed25519 claim attestor key (never the validator's consensus key; the relayer refuses that):
+node attest-relayer.mjs new-attestor-key ~/.boing-bridge/attestor-ed25519.key   # prints its public key
 chmod 600 ~/.boing-bridge/*
 cp relayer.env.example relayer.env    # fill in BRIDGE_VAULT, BASE_RPC, BASE_VERIFY_RPCS, BASE_START_BLOCK, key paths
 ```
 
 Copy the attestor keystore file (`~/.foundry/keystores/boing-bridge-attestor`) to the server if you
-created it elsewhere. The Boing claim fee comes from the validator account unless you set
-`BOING_SUBMITTER_SECRET_FILE` to a separate funded testnet account (recommended: the validator
-account may hold no BOING).
+created it elsewhere. The Boing claim fee comes from the attestor key's account: send it a few BOING
+from the faucet, or set `BOING_SUBMITTER_SECRET_FILE` to a separate funded testnet account.
+
+## 6b. Register the claim attestor key (from block 300,000)
+
+Once the bridge is active, send one `BridgeSetAttestor` from the validator (the anchor), signed with
+its consensus key on the validator machine. The key file never leaves it:
+
+```bash
+boing --rpc-url http://127.0.0.1:8545/ bridge set-attestor \
+  --attestor 0x<public key printed above> --secret-file /path/to/validator.key
+boing --rpc-url http://127.0.0.1:8545/ bridge status   # claim_quorum.attestors[].registered = true
+```
+
+From the next block only that key signs the anchor's claims; the consensus key no longer counts. To
+rotate (for example if the relayer host is compromised), generate a new key and run `set-attestor`
+again; to go back to the default, pass the validator's own public key.
 
 ## 7. Check and dry-run the relayer
 
@@ -136,9 +191,10 @@ node attest-relayer.mjs check            # validates chain ids, vault, attestors
 node attest-relayer.mjs once --dry-run   # finds work and prints what it would sign; sends nothing
 ```
 
-`check` should show the attestor registered with stake 100, the validator key "in the consensus
-validator set", and `claim quorum: 1 of 1`. Before activation it warns that the bridge is off; that
-is expected.
+`check` should show the vault owner as a timelock with an 86400 s delay, the ECDSA attestor
+registered with stake 100, the Ed25519 attestor "signs claims for validator 0x55bc…", the Boing claim
+limits (10,000 per claim, 50,000 per UTC day), and `claim quorum: 1 of 1`. Before block 300,000 it
+warns that the bridge is off and that the attestor isn't registered yet; that is expected.
 
 ## 8. Run it as a service
 
@@ -149,12 +205,15 @@ node attest-relayer.mjs run    # under systemd, pm2 or NSSM (Windows); restarts 
 It keeps cursors in `relayer-state.json`, re-checks "already minted / already claimed" on chain before
 every signature, waits for Boing finality and Base `finalized` blocks, and backs off on errors.
 Set `MAX_MINT_AMOUNT` / `MAX_CLAIM_AMOUNT` to refuse large transfers automatically during testing.
+Boing itself refuses claims above 10,000 BOING or past 50,000 BOING in one UTC day (block time). The
+relayer sets aside a burn above the per-claim limit for review, and waits for the next UTC day when
+the daily limit is used up.
 
-## 9. Activate on Boing (later, separate release)
+## 9. Activate on Boing (testnet-v0.1.36, block 300,000)
 
-Needs the node release with the quorum fix. Then pin the testnet activation height in the network
-preset (like `docs/TESTNET-UPGRADE-260000.md`), so every node agrees without hand-set env vars. Until
-that height, locks and claims are refused and the relayer idles.
+boing.network testnet-v0.1.36 pins the testnet bridge at block 300,000, with the claim caps and
+attestor keys. Every validator must run v0.1.36 before 260,000 and every node before 300,000. Until
+300,000, locks, claims and `BridgeSetAttestor` are refused and the relayer idles.
 
 ## 10. Wire the Finance UI
 
@@ -187,16 +246,23 @@ Invariant to watch: bBOING `totalSupply()` equals the Boing escrow balance
 
 ```bash
 cast send $V "pause()"   --account boing-bridge-guardian --rpc-url $BASE_SEPOLIA_RPC   # stops mints and burns
-cast send $V "unpause()" --account boing-bridge-deployer --rpc-url $BASE_SEPOLIA_RPC   # owner only
+# unpause is an owner action: schedule it from the Safe through the timelock (step 5b), 24 h wait
 ```
 
-To replace a leaked attestor: `replaceValidatorSet([new],[100])` from the owner, then update the
-relayer keystore.
+The guardian can also cancel any scheduled owner action during its wait (step 5b), for example an
+attestor swap you didn't make.
+
+To replace a leaked vault attestor: schedule `replaceValidatorSet([new],[100])` from the Safe, then
+update the relayer keystore. To replace a leaked claim attestor: `boing bridge set-attestor` with a
+new key from the validator (step 6b); it takes effect from the next Boing block. Until then the Boing
+claim caps bound what the old key can unlock.
 
 ## Before any mainnet vault
 
-- Owner should be a multisig (two-step `transferOwnership` → `acceptOwnership` from the Safe).
+- Owner must be a timelock with at least a 48 h delay (a 6914 vault refuses to mint otherwise), with
+  a Safe as proposer; use `BridgeOwnerHandover` as the Sepolia script does.
 - `setMintCaps(maxTotalSupply, maxPerMint)` is required: a 6914 vault refuses to mint without caps.
+  Keep `maxPerMint` at or below the Boing mainnet per-claim limit (25,000 BOING).
 - More than one independent attestor on both sides; the vault stake mirror must follow the Boing
   validator set.
 - Base mainnet deploy needs its own script (this one refuses any chain but 84532).
