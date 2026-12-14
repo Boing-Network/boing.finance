@@ -25,7 +25,7 @@
  */
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as ed from '@noble/ed25519';
 import { Contract, JsonRpcProvider, Wallet, getAddress, getBytes, hexlify } from 'ethers';
 import {
@@ -43,6 +43,7 @@ import {
   claimIdFromBurn,
   encodeAttestationEvidence,
   hexToBytes,
+  parseHeaderText,
   lockFromBlockTx,
   mintDigest,
   pairedBaseChainId,
@@ -104,6 +105,9 @@ const env = process.env;
 // The attestor signs whatever this RPC says happened, so it must be the validator's own node, not
 // a shared gateway (independent audit 2026-12-13). A remote URL still works but warns at startup.
 const BOING_RPC = env.BOING_RPC || 'http://127.0.0.1:8545/';
+// Extra HTTP headers for BOING_RPC, e.g. a node behind an origin gate (`X-Boing-Origin-Gate: <token>`).
+// Read from a file (one `Name: value` per line) so the token never sits in relayer.env or the logs.
+const BOING_RPC_HEADERS = parseHeaderFile(env.BOING_RPC_HEADERS_FILE || '');
 const BASE_RPC = env.BASE_RPC || env.BASE_SEPOLIA_RPC || '';
 const VAULT = env.BRIDGE_VAULT || '';
 const STATE_FILE = env.RELAYER_STATE_FILE || new URL('./relayer-state.json', import.meta.url).pathname;
@@ -122,11 +126,21 @@ const ALLOW_SINGLE_BASE_RPC = env.ALLOW_SINGLE_BASE_RPC === '1';
 // for rehearsals on nodes older than testnet-v0.1.36 only.
 const ALLOW_CONSENSUS_KEY = env.ALLOW_CONSENSUS_KEY === '1';
 
+function parseHeaderFile(path) {
+  if (!path) return {};
+  try {
+    return parseHeaderText(readFileSync(path, 'utf8'));
+  } catch (e) {
+    console.error(`[relayer] cannot read BOING_RPC_HEADERS_FILE: ${e.message}`);
+    process.exit(1);
+  }
+}
+
 /** Plain JSON-RPC call to the Boing node (for methods newer than the SDK's client). */
 async function boingRpc(method, params = []) {
   const res = await fetch(BOING_RPC, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { ...BOING_RPC_HEADERS, 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
   const body = await res.json();
@@ -239,7 +253,7 @@ async function setup() {
   }
   if (!/^0x[0-9a-fA-F]{40}$/.test(VAULT)) die('set BRIDGE_VAULT to the deployed BoingBridgeVault address');
 
-  const boing = createClient({ baseUrl: BOING_RPC });
+  const boing = createClient({ baseUrl: BOING_RPC, extraHeaders: BOING_RPC_HEADERS });
   const provider = new JsonRpcProvider(BASE_RPC);
   const vault = new Contract(getAddress(VAULT), VAULT_ABI, provider);
 

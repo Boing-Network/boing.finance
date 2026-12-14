@@ -4,7 +4,7 @@ import * as ed from '@noble/ed25519';
 import { sha512 } from '@noble/hashes/sha512';
 import {
   bytesToHex, hexToBytes, burnSignableHash, encodeAttestationEvidence, bridgeEscrowAccount,
-  claimIdFromBurn, feeSplit, pairedBaseChainId, lockFromBlockTx, u128le, parseKeyList, sameLog, confirmBurnOnChain,
+  claimIdFromBurn, feeSplit, pairedBaseChainId, lockFromBlockTx, u128le, parseKeyList, sameLog, confirmBurnOnChain, parseHeaderText,
 } from './lib.mjs';
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
@@ -101,4 +101,10 @@ test('confirmBurnOnChain refuses a burn any verifier cannot see', async () => {
   );
   await assert.rejects(confirmBurnOnChain(args([verifier({ receipt: good })], true, 6)), /not final/);
   await assert.rejects(confirmBurnOnChain(args([verifier({ receipt: good, recorded: false })])), /false on verify.example/);
+});
+
+test('parseHeaderText reads Name: value lines and refuses junk', () => {
+  assert.deepEqual(parseHeaderText('# gate\r\nX-Boing-Origin-Gate: abc:def \n\n'), { 'X-Boing-Origin-Gate': 'abc:def' });
+  assert.deepEqual(parseHeaderText(''), {});
+  assert.throws(() => parseHeaderText('no colon here'), /Name: value/);
 });

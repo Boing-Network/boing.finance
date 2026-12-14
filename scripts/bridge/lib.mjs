@@ -231,3 +231,17 @@ export async function confirmBurnOnChain({ log, burnId, tag, vault, verifiers, s
     if (!(await v.vault.burnRecorded(burnId))) throw new Error(`${tag}: vault.burnRecorded is false on ${v.url}; NOT signed`);
   }
 }
+
+/** HTTP headers from `Name: value` lines (BOING_RPC_HEADERS_FILE). Blank lines and `#` comments are skipped. */
+export function parseHeaderText(text) {
+  const out = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const i = line.indexOf(':');
+    const name = i > 0 ? line.slice(0, i).trim() : '';
+    if (!/^[A-Za-z0-9-]+$/.test(name)) throw new Error('BOING_RPC_HEADERS_FILE: each line must be `Name: value`');
+    out[name] = line.slice(i + 1).trim();
+  }
+  return out;
+}
