@@ -114,7 +114,8 @@ const STATE_FILE = env.RELAYER_STATE_FILE || new URL('./relayer-state.json', imp
 const POLL_MS = Math.max(3, Number(env.POLL_SECONDS || 15)) * 1000;
 const BASE_FINALITY = (env.BASE_FINALITY || 'finalized').trim(); // finalized | safe | <confirmations>
 const BOING_BLOCKS_PER_PASS = Number(env.BOING_BLOCKS_PER_PASS || 500);
-const BASE_LOG_CHUNK = Number(env.BASE_LOG_CHUNK || 2000);
+// sepolia.base.org caps eth_getLogs at 200 blocks; raise it only for an RPC that allows more.
+const BASE_LOG_CHUNK = Number(env.BASE_LOG_CHUNK || 200);
 const MAX_MINT_AMOUNT = env.MAX_MINT_AMOUNT ? BigInt(env.MAX_MINT_AMOUNT) : null; // base units (18 dp)
 const MAX_CLAIM_AMOUNT = env.MAX_CLAIM_AMOUNT ? BigInt(env.MAX_CLAIM_AMOUNT) : null;
 // Re-audit 2026-12-13: claims unlock Boing escrow on the word of the Base RPC, so a burn must be
