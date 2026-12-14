@@ -75,7 +75,7 @@ printf '%s' "$LIFI_FEE_RECIPIENT_BTC" | wrangler secret put LIFI_FEE_RECIPIENT_B
 
 ## Native Boing ↔ Base bridge (testnet code shipped)
 
-**Not live on public testnet until operators deploy; Boing activates it at block 300,000 (testnet-v0.1.36).** Inventory-free lock/mint · **0.5%** fee · Base-first · claims need **⌈2n/3⌉** of the counting validators' registered attestor keys, within Boing's per-claim and per-day caps.
+**Not live on public testnet until operators deploy; Boing activates it at block 300,000 (testnet-v0.1.36).** Inventory-free lock/mint · **0.5% per chain** (about 1% Boing → Base, 0.5% Base → Boing, about 1.5% for a round trip) · Base-first · claims need **⌈2n/3⌉** of the counting validators' registered attestor keys, within Boing's per-claim and per-day caps.
 
 | Piece | Location | Status |
 |-------|----------|--------|
@@ -112,3 +112,17 @@ See also: network `docs/BOING-BASE-BRIDGE.md` and the project pack `docs/boing-b
 ### Mainnet beta caps (Base vault)
 
 `BoingBridgeVault.setMintCaps(maxTotalSupply, maxPerMint)` bounds bBOING minting. A vault whose `boingChainId` is **6914** refuses every mint (`MainnetCapsUnset`) until both caps are non-zero: with a single Boing validator, one attestation key can sign a mint, so the cap is the most that a leaked key can create. Testnet vaults keep `0` (uncapped). The Boing node also keeps `BOING_BRIDGE_ACTIVATION_HEIGHT` refused on chain 6914 during the beta, so the bridge stays off at launch and is enabled in a later release once the capped vault is deployed. See boing.network `docs/MAINNET-BETA-LAUNCH-RUNBOOK.md`.
+
+### Before mainnet: gathering signatures from several machines
+
+Today `attest-relayer.mjs` signs only with the keys loaded on its own machine. That works while one anchor signs Boing claims and one vault attestor signs Base mints. With two or more anchors or vault attestors, no single relayer reaches ⌈2n/3⌉ unless one machine holds every key, which defeats having several. Mainnet needs this before more than one attestor is registered (bridge re-audit 2026-12-13, note 1).
+
+Planned design (not built yet):
+
+1. **Each attestor runs its own relayer in sign-only mode.** It watches the same locks and burns, runs every existing check (local Boing node, Base finality, the independent `BASE_VERIFY_RPCS` cross-check, caps) and signs only what it verified itself.
+2. **Signatures go to a shared, untrusted mailbox.** Each relayer posts `{direction, digest, attester, signature}` to a small append-only store (a Worker with D1 is enough on the free tier). The store needs no trust: anyone reading it re-verifies every signature against the on-chain attestor set and the digest it recomputed from chain data.
+3. **One submitter assembles and sends.** A relayer in submit mode collects signatures for a digest, drops invalid or duplicate ones, and submits `mintWithAttestation` or `BridgeClaimFromBase` once it has a quorum. Any attestor can act as the submitter; if two submit, the second fails harmlessly on `AlreadyConsumed`.
+4. **Stuck items stay fail-closed.** An item without a quorum is retried and reported, and never blocks the other direction.
+
+Until this ships, keep exactly one Boing anchor attestor and one vault attestor on testnet.
+
