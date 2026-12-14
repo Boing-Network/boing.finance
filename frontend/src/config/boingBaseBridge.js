@@ -33,5 +33,5 @@ export function boingBaseBridgeStatusLabel() {
   if (!isBoingBaseBridgeConfigured()) {
     return 'Testnet contracts not deployed yet — operators must run Base Sepolia deploy + set env.';
   }
-  return `Ready for testnet wiring (vault ${BOING_BASE_BRIDGE_TESTNET.vault.slice(0, 10)}…). Activation still requires BOING_BRIDGE_ACTIVATION_HEIGHT on Boing nodes.`;
+  return `Deployed on Base Sepolia (vault ${BOING_BASE_BRIDGE_TESTNET.vault.slice(0, 10)}…). Bridging opens at Boing testnet block 300,000.`;
 }
