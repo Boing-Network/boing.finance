@@ -28,9 +28,9 @@ import {
 import { boingPoolBytecodeHex, predictNativeDexV2PoolAddress } from '@boing-network/boing-sdk';
 import { planNativeBoingSwap } from '../src/services/nativeDexCustodySwap.js';
 
-const USDC = '0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93';
-const TBOING = '0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b';
-const POOL = '0x23e9b02c3ee1600197e1a3d1c08feaa758b967f7ff1513f62991257a3b970069';
+const USDC = '0x9e706286bd09cfbdcc665ff13977ef53e2c2a99ab3f7eb9c05983b22b3c32014';
+const TBOING = '0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3';
+const POOL = '0xdc67ddae95fae4a2308fbb893bb6b38f5da729e9141a820bbfc57e4612b57c79';
 const ME = `0x${'ab'.repeat(32)}`;
 const E18 = 10n ** 18n;
 const v10 = { poolHex: POOL, tokenAHex: WBOING_HEX, tokenBHex: USDC, reserveA: 10n * E18, reserveB: 1000n, feeBps: 30, tokenADecimals: 18, tokenBDecimals: 0 };

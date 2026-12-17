@@ -16,10 +16,10 @@ import {
  * no raw hex is visible unless "Details" is opened. Screenshots go to E2E_SHOT_DIR when set.
  */
 const ACCOUNT = `0x${'11'.repeat(32)}`;
-const USDC = '0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93';
-const TB = '0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b';
+const USDC = '0x9e706286bd09cfbdcc665ff13977ef53e2c2a99ab3f7eb9c05983b22b3c32014';
+const TB = '0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3';
 const FV = '0x31357854f6371c8bafac0ff20296608d87db532bef06de8066d1fdd32c824b4e';
-const P1 = '0x2ad75c2e11b1e93761f4f8df39502deecbe7148324e5a80a951798142b2c5b61';
+const P1 = '0x97c6a9409904b3588db867643c89aa8696c1f9e4b20d0dfef309e621215c3158';
 const P2 = '0x9261b793dd4dcfbd7a0583b19b525f34910ecd5ce6b34d0520b3e8351b20c02e';
 const RPC = process.env.BOING_E2E_RPC || 'https://testnet-rpc.boing.network';
 const SHOTS = process.env.E2E_SHOT_DIR || '';

@@ -9,7 +9,7 @@
  */
 export const WBOING_HEX = (
   (typeof process !== 'undefined' && process.env?.REACT_APP_BOING_WBOING?.trim()) ||
-  '0x35555ffee114ba1698dcb6cd5f6d0ce56bf264dc6f386991c00cab22020d9c55'
+  '0x49684ab3d12775ff7cb6d0dbf96c70a6e78534d2deb7a7e0babd12d94988f799'
 ).toLowerCase();
 
 /** Native BOING has 18 decimals. */
@@ -24,13 +24,28 @@ export const isNativeBoingId = (id) => typeof id === 'string' && id.trim().toLow
 /** Known canonical testnet tokens (fallback labels when the indexer / directory has no metadata). */
 export const KNOWN_BOING_TOKENS = Object.freeze({
   [WBOING_HEX]: { symbol: 'BOING', name: 'Boing (native)', native: true, decimals: BOING_DECIMALS },
-  '0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93': { symbol: 'USDC', name: 'USD Coin (test)' },
-  '0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b': { symbol: 'tBOING', name: 'Boing Token (test)' },
+  '0x9e706286bd09cfbdcc665ff13977ef53e2c2a99ab3f7eb9c05983b22b3c32014': { symbol: 'USDC', name: 'USD Coin (test)' },
+  '0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3': { symbol: 'tBOING', name: 'Boing Token (test)' },
 });
 
 const norm = (h) => (typeof h === 'string' ? h.trim().toLowerCase() : '');
 
-/** Directory / indexer labels are often synthetic ("0x6676f971…a75e9", "Pool token 0x6676…"); never show those. */
+/**
+ * Retired 2026-10 testnet DEX tokens (wBOING v1, test USDC / tBOING on fungible v2). Their XOR-keyed storage
+ * is affected by GHSA-rc7f-6m44-f4j9; boing.network replaced them on 2026-12-17. Pools holding them are not offered.
+ */
+export const RETIRED_BOING_TOKENS = Object.freeze([
+  '0x35555ffee114ba1698dcb6cd5f6d0ce56bf264dc6f386991c00cab22020d9c55',
+  '0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93',
+  '0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b',
+]);
+
+/** True when the pool trades a retired token. */
+export function isRetiredBoingPool(pool) {
+  return Boolean(pool) && (RETIRED_BOING_TOKENS.includes(norm(pool.tokenAHex)) || RETIRED_BOING_TOKENS.includes(norm(pool.tokenBHex)));
+}
+
+/** Directory / indexer labels are often synthetic ("0x9e706286…32014", "Pool token 0x6676…"); never show those. */
 const cleanLabel = (v) => {
   const t = typeof v === 'string' ? v.trim() : '';
   if (!t || /0x[0-9a-f]{4,}/i.test(t) || /^[0-9a-f]{16,}$/i.test(t)) return '';
