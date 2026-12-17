@@ -14,8 +14,8 @@ import {
   swapButtonState,
 } from '../src/services/boingSwapQuote.js';
 
-const USDC = '0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93';
-const TB = '0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b';
+const USDC = '0x9e706286bd09cfbdcc665ff13977ef53e2c2a99ab3f7eb9c05983b22b3c32014';
+const TB = '0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3';
 const pool = { poolHex: '0x' + '2a'.repeat(32), tokenAHex: USDC, tokenBHex: TB, reserveA: 100330n, reserveB: 99737n, feeBps: 30, tokenADecimals: 0, tokenBDecimals: 0 };
 
 test('token list uses symbols and names, never hex', () => {
@@ -26,7 +26,7 @@ test('token list uses symbols and names, never hex', () => {
   assert.ok(!/0x/.test(unknown[0].name));
   assert.equal(custodyTokenList([pool], [{ id: USDC.toUpperCase().replace('0X', '0x'), symbol: 'USDC', name: 'USD Coin' }])[0].name, 'USD Coin');
   // Synthetic indexer labels (hex) are ignored in favour of known names.
-  const synth = custodyTokenList([pool], [{ id: USDC, symbol: '0x6676f971…a75e9', name: 'Pool token 0x6676f971ad' }]);
+  const synth = custodyTokenList([pool], [{ id: USDC, symbol: '0x9e706286…32014', name: 'Pool token 0x9e706286bd' }]);
   assert.deepEqual([synth[0].symbol, synth[0].name], ['USDC', 'USD Coin (test)']);
 });
 

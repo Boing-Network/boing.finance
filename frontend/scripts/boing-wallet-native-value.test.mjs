@@ -19,8 +19,8 @@ import { WBOING_HEX, swapButtonState } from '../src/services/boingSwapQuote.js';
 import { buildNativeAddLiquidityRequest } from '../src/services/boingLiquidityTx.js';
 import { formatBoingExpressRpcError } from '../src/utils/boingExpressRpcError.js';
 
-const POOL = '0xf53a856083e615e20257707ede47acdd79b63a058733ba9694b2268e141f573a';
-const TBOING = '0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b';
+const POOL = '0x5b28877d84dc61042a80786b8f7034de1fa415a8edbd8d68e7920112cb36d92b';
+const TBOING = '0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3';
 const NICO = '0xd692627aaedf987f8854e84ab3c4d581d73f6adc13a3d86b512dc9f0d3635237';
 const E18 = 10n ** 18n;
 // The live BOING/tBOING pool after the Oct 18 deepening: 5 BOING -> 498 tBOING, min 495 (0.5%).

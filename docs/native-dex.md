@@ -150,12 +150,12 @@ Key modules: `BoingNativeDexIntegrationContext`, `nativeDexIndexerDirectoryMerge
 
 ### Native BOING (wBOING + v10 pools)
 
-From block 1150 (testnet-v0.1.18) contract calls can carry native BOING (`ContractCallWithValue`, see boing.network `docs/NATIVE-VALUE-AND-WBOING.md`). The simple swap card and Pools / Your liquidity show **BOING** (18 decimals) in place of wBOING (`REACT_APP_BOING_WBOING`, default `0x35555ffee114ba1698dcb6cd5f6d0ce56bf264dc6f386991c00cab22020d9c55`):
+From block 1150 (testnet-v0.1.18) contract calls can carry native BOING (`ContractCallWithValue`, see boing.network `docs/NATIVE-VALUE-AND-WBOING.md`). The simple swap card and Pools / Your liquidity show **BOING** (18 decimals) in place of wBOING (`REACT_APP_BOING_WBOING`, default wBOING v2 `0x49684ab3d12775ff7cb6d0dbf96c70a6e78534d2deb7a7e0babd12d94988f799`; v1 `0x35555ffe…9c55` is retired):
 
 - **Swap:** pairs with BOING route to the v10 pool and sign ONE batch: `deposit` (value) -> `approve(pool)` -> `swap`, or `approve(pool)` -> `swap` -> `withdraw_all` (`planNativeBoingSwap` / `planBoingNativeSwap`). Other pairs keep the custody router (v8 / v9) with its approve-then-swap flow.
 - **Add / remove liquidity** on a BOING pool: one batch (`deposit` (value) -> approve both -> `add_liquidity`; `remove_liquidity` -> `withdraw_all`).
 - Amounts are decimal-aware (`parseTokenAmount` / `formatTokenAmount`); rates are per whole token. Max on BOING keeps headroom for the **micro base fee** (~0.00021 BOING/transfer-scale) plus an optional **priority tip** (`boingPriorityTip.js` / Native AMM tip selector). Tips require a Boing Express build that accepts `priority_tip` on dApp JSON.
-- Testnet v10 pools: BOING/USDC `0x23e9b02c3ee1600197e1a3d1c08feaa758b967f7ff1513f62991257a3b970069`, BOING/tBOING `0xf53a856083e615e20257707ede47acdd79b63a058733ba9694b2268e141f573a` (factory-registered).
+- Testnet pools (v12, since 2026-12-17): BOING/USDC `0xdc67ddae95fae4a2308fbb893bb6b38f5da729e9141a820bbfc57e4612b57c79`, BOING/tBOING `0x5b28877d84dc61042a80786b8f7034de1fa415a8edbd8d68e7920112cb36d92b`, USDC/tBOING `0x97c6a9409904b3588db867643c89aa8696c1f9e4b20d0dfef309e621215c3158`. The 2026-10 tokens (wBOING v1, USDC `0x6676f971…`, tBOING `0x6fce9d3e…`) and their v9/v10 pools are retired (GHSA-rc7f-6m44-f4j9) and hidden from the swap card (`RETIRED_BOING_TOKENS`).
 
 ### First-party indexer (operators)
 

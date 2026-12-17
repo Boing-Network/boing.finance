@@ -12,15 +12,15 @@ import {
   withSlippageFloor,
 } from '../src/services/boingPoolsSimple.js';
 
-const USDC = '0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93';
-const TB = '0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b';
+const USDC = '0x9e706286bd09cfbdcc665ff13977ef53e2c2a99ab3f7eb9c05983b22b3c32014';
+const TB = '0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3';
 const FV = '0x31357854f6371c8bafac0ff20296608d87db532bef06de8066d1fdd32c824b4e';
 const tokens = [
   { id: USDC, symbol: 'USDC', name: 'USD Coin (test)' },
   { id: TB, symbol: 'tBOING', name: 'Boing Token (test)' },
   { id: FV, symbol: 'FV2C', name: 'Fresh v2 coin' },
 ];
-const usdcTb = { poolHex: '0x2ad75c2e11b1e93761f4f8df39502deecbe7148324e5a80a951798142b2c5b61', tokenAHex: USDC, tokenBHex: TB, reserveA: 100350n, reserveB: 99719n, feeBps: 30 };
+const usdcTb = { poolHex: '0x97c6a9409904b3588db867643c89aa8696c1f9e4b20d0dfef309e621215c3158', tokenAHex: USDC, tokenBHex: TB, reserveA: 100350n, reserveB: 99719n, feeBps: 30 };
 const fvUsdc = { poolHex: '0x9261b793dd4dcfbd7a0583b19b525f34910ecd5ce6b34d0520b3e8351b20c02e', tokenAHex: FV, tokenBHex: USDC, reserveA: 1000n, reserveB: 100n, feeBps: 30 };
 
 test('pool cards: pair, liquidity, price, no hex', () => {

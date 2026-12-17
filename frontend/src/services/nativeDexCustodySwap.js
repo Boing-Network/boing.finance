@@ -18,7 +18,7 @@ import {
   quoteBoingCustodySwap,
 } from '@boing-network/boing-sdk';
 import { getBoingTokenAllowanceAuto } from './boingTokenBalanceAuto.js';
-import { WBOING_HEX, isNativeBoingId } from './boingSwapQuote.js';
+import { WBOING_HEX, isNativeBoingId, isRetiredBoingPool } from './boingSwapQuote.js';
 import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
 import { assertBetaSwapAllowed } from './mainnetBetaRails.js';
 
@@ -41,7 +41,7 @@ export const CUSTODY_APPROVAL = Object.freeze({
 
 /** @param {import('@boing-network/boing-sdk').BoingClient} client */
 export async function loadCustodyPools(client) {
-  return discoverBoingCustodyPools(client);
+  return (await discoverBoingCustodyPools(client)).filter((p) => !isRetiredBoingPool(p));
 }
 
 /**
