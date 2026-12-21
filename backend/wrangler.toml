@@ -65,8 +65,9 @@ database_id = "fad0eff6-b010-4310-af96-0b68fc5ebab5"
 # R2 Bucket for file storage
 [[r2_buckets]]
 binding = "BOING_STORAGE"
-bucket_name = "boing-storage"
-preview_bucket_name = "boing-storage-preview"
+# Local emulation only. Keep development writes separate from production.
+bucket_name = "boing-storage-local"
+remote = false
 
 # Environment-specific D1 databases
 [[env.production.d1_databases]]

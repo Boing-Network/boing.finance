@@ -45,7 +45,7 @@ GitHub → Settings → Secrets and variables → Actions:
 
 **Pages (auto-created):** `boing-finance-prod`, `boing-finance` (staging)  
 **Workers:** `boing-api-prod` (the only deployed backend; the former `boing-api` and `boing-api-staging` Workers were deleted)  
-**R2:** `boing-storage`, `boing-storage-preview`
+**R2:** Production uses `boing-storage`. Run `wrangler dev` with local storage emulation for development. The local bucket needs no Cloudflare provisioning.
 
 ### 3. URLs
 
