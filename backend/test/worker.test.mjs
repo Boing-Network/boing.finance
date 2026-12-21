@@ -137,3 +137,22 @@ test('global error handler logs route + real message but keeps the production bo
   assert.match(line, /GET \/api\/portfolio\/snapshots/);
   assert.match(line, /boom: secret-ish internal detail/);
 });
+
+test('scheduled analytics shares feeds and stores only per-network amounts', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  sqlite.exec(readFileSync(join(root, 'drizzle/0002_analytics_snapshots.sql'), 'utf8'));
+  const env = { DB: createD1(sqlite), NODE_ENV: 'test' };
+  const { default: Analytics } = await import('../src/services/analyticsService.js');
+  const feeds = t.mock.method(Analytics.prototype, 'fetchInputs', async () => [
+    null, {}, { protocols: [{
+      total24h: 10, total7d: 70, total30d: 300, total1y: 3650,
+      breakdown24h: { ethereum: { dex: 7 }, polygon: { dex: 3 } },
+      breakdown30d: { ethereum: { dex: 210 }, polygon: { dex: 90 } }
+    }] }
+  ]);
+  await app.scheduled({}, env);
+  assert.equal(feeds.mock.callCount(), 1);
+  const rows = sqlite.prepare('SELECT range, sum(total_volume) AS total FROM analytics_snapshots GROUP BY range').all();
+  assert.deepEqual(Object.fromEntries(rows.map(r => [r.range, r.total])), { '24h': 10, '7d': 70, '30d': 300, '1y': 3650 });
+});

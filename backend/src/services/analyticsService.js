@@ -113,7 +113,7 @@ class AnalyticsService {
   // Fetch global market data from CoinGecko
   async getGlobalMarketData() {
     try {
-      const response = await fetch(this.getCoinGeckoUrl('/global'));
+      const response = await fetch(this.getCoinGeckoUrl('/global'), { signal: AbortSignal.timeout(10000) });
       if (!response.ok) {
         throw new Error(`CoinGecko API error: ${response.status}`);
       }
@@ -176,8 +176,11 @@ class AnalyticsService {
 
       const protoPeriodTotal = parseFloat(proto[volumeField]) || 0;
       let breakdownSum = 0;
-      for (const vol of Object.values(breakdown)) {
-        breakdownSum += typeof vol === 'number' ? vol : parseFloat(vol) || 0;
+      // The feed nests DEX volumes under each chain. For periods without a
+      // chain breakdown, estimate shares using the trailing month.
+      if (protoPeriodTotal <= 0) continue;
+      for (const pairs of Object.values(breakdown)) {
+        for (const vol of Object.values(pairs || {})) breakdownSum += Number(vol) || 0;
       }
       const scale = breakdownSum > 0 && protoPeriodTotal > 0 ? protoPeriodTotal / breakdownSum : 1;
 
@@ -223,24 +226,24 @@ class AnalyticsService {
     return { networkStats, topPairs };
   }
 
+  // One bounded set of feed requests per collection, shared by every range.
+  fetchInputs() {
+    const ids = Object.keys(GEECKO_TO_CHAIN);
+    return Promise.all([
+      this.getGlobalMarketData(),
+      Promise.all(ids.map(async id => [id, await this.getGeckoTerminalPools(id) || []])).then(Object.fromEntries),
+      this.getDefiLlamaDexData()
+    ]);
+  }
+
   // Aggregate analytics data for a time range
   // Uses GeckoTerminal for real token pairs; DefiLlama for network-level stats
-  async getAnalyticsData(range = '24h', networks = []) {
+  async getAnalyticsData(range = '24h', networks = [], inputs = this.fetchInputs()) {
     try {
       const defaultNetworks = [1, 137, 56, 42161, 10, 8453];
       const targetNetworks = networks.length > 0 ? networks : defaultNetworks;
 
-      // GeckoTerminal network ids for supported chains
-      const geckoNetworks = ['eth', 'arbitrum', 'base', 'polygon_pos', 'bsc', 'optimism'];
-
-      // Fetch CoinGecko, GeckoTerminal pools, and DefiLlama in parallel
-      const [globalMarketData, geckoPools, llamaData] = await Promise.all([
-        this.getGlobalMarketData(),
-        Promise.all(geckoNetworks.map((id) => this.getGeckoTerminalPools(id))).then((results) =>
-          Object.fromEntries(geckoNetworks.map((id, i) => [id, results[i] || []]))
-        ),
-        this.getDefiLlamaDexData()
-      ]);
+      const [globalMarketData, geckoPools, llamaData] = await inputs;
 
       let networkStats = {};
       let topPairs = [];
@@ -251,7 +254,7 @@ class AnalyticsService {
 
       // Primary: GeckoTerminal (real token pairs like WETH/USDC)
       const geckoBuilt = this.buildFromGeckoTerminal(geckoPools);
-      if (Object.keys(geckoBuilt.networkStats).length > 0 || geckoBuilt.topPairs.length > 0) {
+      if (range === '24h' && (Object.keys(geckoBuilt.networkStats).length > 0 || geckoBuilt.topPairs.length > 0)) {
         networkStats = geckoBuilt.networkStats;
         topPairs = geckoBuilt.topPairs;
         totalVolume = Object.values(networkStats).reduce((s, n) => s + (parseFloat(n.volume) || 0), 0);
