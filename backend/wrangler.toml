@@ -97,11 +97,9 @@ binding = "AI"
 # ETHERSCAN_API_KEY
 # JWT_SECRET
 
-# Cron triggers for background jobs. Wrangler inherits a top-level [triggers] into
-# every environment, so the hourly analytics cron is declared ONLY under the
-# production env (the Workers Free plan allows 5 cron triggers per account).
+# The PC runs this scheduled job. Keep Cloudflare HTTP-only on manual deploys.
 [env.production.triggers]
-crons = ["0 * * * *"] # Run every hour to collect analytics data
+crons = []
 
 # Limits - Removed CPU limits for Free plan compatibility
 # [limits]
