@@ -50,6 +50,7 @@ import {
   parseKeyList,
   confirmBurnOnChain,
   vaultBurnId,
+  readBridgeStatus,
 } from './lib.mjs';
 
 const VAULT_ABI = [
@@ -137,21 +138,8 @@ function parseHeaderFile(path) {
   }
 }
 
-/** Plain JSON-RPC call to the Boing node (for methods newer than the SDK's client). */
-async function boingRpc(method, params = []) {
-  const res = await fetch(BOING_RPC, {
-    method: 'POST',
-    headers: { ...BOING_RPC_HEADERS, 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  });
-  const body = await res.json();
-  if (body.error) throw new Error(`${method}: ${body.error.message || JSON.stringify(body.error)}`);
-  return body.result;
-}
-
-/** `boing_getBridgeStatus`, or null on nodes older than testnet-v0.1.36. */
-async function bridgeStatus() {
-  return boingRpc('boing_getBridgeStatus').catch(() => null);
+function bridgeStatus() {
+  return readBridgeStatus(BOING_RPC, BOING_RPC_HEADERS);
 }
 
 function log(level, msg, extra) {
