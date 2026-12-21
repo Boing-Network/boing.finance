@@ -51,6 +51,7 @@ function migratedEnv(extra = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(join(root, 'migrations', '0001_core_tables.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(root, 'migrations', '0002_drop_solana_deployments.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(root, 'migrations', '0004_analytics_events.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(root, 'd1-portfolio-snapshots.sql'), 'utf8'));
   return { DB: createD1(sqlite), NODE_ENV: 'test', FRONTEND_URL: 'https://boing.finance', ...extra };
 }
@@ -155,4 +156,12 @@ test('scheduled analytics shares feeds and stores only per-network amounts', asy
   assert.equal(feeds.mock.callCount(), 1);
   const rows = sqlite.prepare('SELECT range, sum(total_volume) AS total FROM analytics_snapshots GROUP BY range').all();
   assert.deepEqual(Object.fromEntries(rows.map(r => [r.range, r.total])), { '24h': 10, '7d': 70, '30d': 300, '1y': 3650 });
+});
+
+test('events migration supports the live feed and filters unrelated rows', async () => {
+  const env = migratedEnv();
+  await env.DB.exec("INSERT INTO analytics_events (event_type, event_name) VALUES ('chain_realtime','swap'), ('page_view','other')");
+  const { res, body } = await get('/api/realtime/events', env);
+  assert.equal(res.status, 200);
+  assert.deepEqual(body.data.map(row => row.eventName), ['swap']);
 });
