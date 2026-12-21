@@ -1,13 +1,6 @@
 name: Deploy Frontend to Cloudflare Pages
 
 on:
-  push:
-    branches:
-      - main
-      - staging
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/deploy-frontend.yml'
   workflow_dispatch:
     inputs:
       environment:
@@ -95,7 +88,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Build for Production
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.environment == 'production')
+        if: github.ref == 'refs/heads/main' && inputs.environment == 'production'
         working-directory: frontend
         # Native DEX SPA URLs: edit `env/github-build.production.env` (git), not GitHub Variables.
         run: node scripts/run-with-env-file.mjs env/github-build.production.env -- npm run build:prod
@@ -108,7 +101,7 @@ jobs:
           CI: false
 
       - name: Build for Staging
-        if: github.ref == 'refs/heads/staging' || github.event.inputs.environment == 'staging'
+        if: inputs.environment == 'staging'
         working-directory: frontend
         run: node scripts/run-with-env-file.mjs env/github-build.staging.env -- npm run build:staging
         env:
@@ -117,7 +110,7 @@ jobs:
           CI: false
 
       - name: Deploy to Cloudflare Pages (Production)
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.environment == 'production')
+        if: github.ref == 'refs/heads/main' && inputs.environment == 'production'
         working-directory: frontend
         run: |
           echo "🚀 Deploying to Cloudflare Pages (Production)..."
@@ -138,7 +131,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy to Cloudflare Pages (Staging)
-        if: github.ref == 'refs/heads/staging' || github.event.inputs.environment == 'staging'
+        if: inputs.environment == 'staging'
         working-directory: frontend
         run: |
           echo "🚀 Deploying to Cloudflare Pages (Staging)..."
@@ -163,7 +156,7 @@ jobs:
         run: |
           echo "## 🚀 Frontend Deployment Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ github.ref }}" == "refs/heads/main" ]; then
+          if [ "${{ inputs.environment }}" == "production" ]; then
             echo "✅ Deployed to **Production**: https://boing-finance-prod.pages.dev" >> $GITHUB_STEP_SUMMARY
           else
             echo "✅ Deployed to **Staging**: https://boing-finance.pages.dev" >> $GITHUB_STEP_SUMMARY

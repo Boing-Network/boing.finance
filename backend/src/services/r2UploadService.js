@@ -9,8 +9,8 @@ export const R2_PART_MAX_BYTES = 16 * 1024 * 1024; // 16 MiB
 export const R2_MULTIPART_OBJECT_MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
 /** Max size of a JSON body on /r2/metadata. */
 export const R2_METADATA_MAX_BYTES = 1024 * 1024; // 1 MiB
-/** Public address of the bucket on Cloudflare; override with MEDIA_PUBLIC_BASE_URL when self-hosted. */
-export const R2_PUBLIC_BASE_URL_DEFAULT = 'https://pub-fdf80a26d0d54acd86aa835377381ea3.r2.dev';
+/** Public media route. Override with MEDIA_PUBLIC_BASE_URL for other deployments. */
+export const R2_PUBLIC_BASE_URL_DEFAULT = 'https://api.boing.finance/api/r2/file';
 /** Collection media budget default (product UX); override with NFT_MEDIA_BUDGET_GB. */
 export const R2_COLLECTION_BUDGET_DEFAULT_GB = 50;
 

@@ -89,10 +89,10 @@ app.get('/', (c) => {
   c.header('Cache-Control', 'no-cache, no-store, must-revalidate');
   return c.json({
     status: 'OK',
-    message: 'DEX API is running on Cloudflare Workers',
+    message: 'DEX API is running',
     timestamp: new Date().toISOString(),
     environment: env,
-    version: '1.0.0',
+    version: c.env.RELEASE_ID || '1.0.0',
     services: {
       database: c.env.DB ? 'configured' : 'not configured',
       storage: c.env.BOING_STORAGE ? 'configured' : 'not configured'
@@ -317,6 +317,21 @@ app.onError((err, c) => {
   }, 500);
 });
 
+app.get('/ready', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  try {
+    const [row] = await Promise.all([
+      c.env.DB.prepare('SELECT 1 AS ok').first(),
+      c.env.BOING_STORAGE.head('healthcheck'),
+      c.env.CACHE.get('healthcheck')
+    ]);
+    if (row?.ok === 1) return c.json({ ready: true });
+  } catch {
+    // Expose no storage details.
+  }
+  return c.json({ ready: false }, 503);
+});
+
 // 404 handler with helpful information
 app.notFound((c) => {
   return c.json({ 
@@ -334,6 +349,7 @@ app.notFound((c) => {
 });
 
 // Export the main app for HTTP requests
+app.scheduled = collectAnalytics.scheduled;
 export default app;
 
 // Export scheduled handlers for Cron Triggers

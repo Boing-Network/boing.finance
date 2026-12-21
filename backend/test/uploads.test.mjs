@@ -73,14 +73,14 @@ test('upload succeeds and the file is readable at its slash-containing key', asy
   assert.equal(encoded.status, 200);
 });
 
-test('upload links use MEDIA_PUBLIC_BASE_URL when set, the Cloudflare address otherwise', async () => {
+test('upload links use MEDIA_PUBLIC_BASE_URL when set, the Finance media route otherwise', async () => {
   const hosted = await (
-    await app.fetch(uploadRequest(10), env({ MEDIA_PUBLIC_BASE_URL: 'https://api.boing.finance/api/r2/file/' }))
+    await app.fetch(uploadRequest(10), env({ MEDIA_PUBLIC_BASE_URL: 'https://media.example.org/' }))
   ).json();
-  assert.equal(hosted.data.url, `https://api.boing.finance/api/r2/file/${hosted.data.fileName}`);
+  assert.equal(hosted.data.url, `https://media.example.org/${hosted.data.fileName}`);
 
   const legacy = await (await app.fetch(uploadRequest(10), env())).json();
-  assert.match(legacy.data.url, /^https:\/\/pub-[a-f0-9]+\.r2\.dev\/uploads\//);
+  assert.equal(legacy.data.url, `https://api.boing.finance/api/r2/file/${legacy.data.fileName}`);
 });
 
 test('a visitor over the daily size budget gets 429; another visitor is unaffected', async () => {

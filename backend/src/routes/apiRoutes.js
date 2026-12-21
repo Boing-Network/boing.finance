@@ -442,41 +442,18 @@ export const createAPIRoutes = () => {
       let useHistorical = false;
       
       try {
-        // Calculate time window for historical data
-        const now = new Date();
-        let timeWindow = 0;
-        switch (range) {
-          case '24h':
-            timeWindow = 24 * 60 * 60 * 1000; // 24 hours
-            break;
-          case '7d':
-            timeWindow = 7 * 24 * 60 * 60 * 1000; // 7 days
-            break;
-          case '30d':
-            timeWindow = 30 * 24 * 60 * 60 * 1000; // 30 days
-            break;
-          case '1y':
-            timeWindow = 365 * 24 * 60 * 60 * 1000; // 1 year
-            break;
-          case 'all':
-            timeWindow = null;
-            break;
-        }
-        
-        const startTime = timeWindow != null ? new Date(now.getTime() - timeWindow) : null;
-        
-        // Query for most recent snapshots within the time window
+        // Read at most one fresh snapshot per requested chain.
+        const cutoff = new Date(Date.now() - 2 * 3600000).toISOString();
         const allSnapshots = await db.select()
           .from(schema.analyticsSnapshots)
-          .where(
-            startTime
-              ? sql`range = ${range} AND network IN (${sql.join(networks.map(n => sql`${n}`), sql`, `)}) AND datetime(timestamp) >= datetime(${startTime.toISOString()})`
-              : sql`range = ${range} AND network IN (${sql.join(networks.map(n => sql`${n}`), sql`, `)})`
-          )
+          .where(sql`id IN (
+            SELECT MAX(id) FROM analytics_snapshots
+            WHERE range = ${range} AND network IN (${sql.join(networks.map(n => sql`${n}`), sql`, `)})
+            AND timestamp >= ${cutoff} GROUP BY network
+          )`)
           .orderBy(sql`timestamp DESC`);
-        
-        if (allSnapshots.length > 0) {
-          
+
+        if (allSnapshots.length === new Set(networks).size) {
           // Aggregate from latest snapshot per network (avoid double-counting period totals)
           let totalVolume = 0;
           let totalLiquidity = 0;
@@ -520,7 +497,7 @@ export const createAPIRoutes = () => {
             totalPools,
             totalTransactions,
             networkStats,
-            topPairs: allTopPairs.slice(0, 10), // Top 10 pairs
+            topPairs: allTopPairs.sort((a, b) => Number(b.volume) - Number(a.volume)).slice(0, 10), // Top 10 pairs
             marketData: latestData.marketData || null,
             timestamp: latestSnapshot.timestamp,
             range,

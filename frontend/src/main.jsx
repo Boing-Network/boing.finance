@@ -3,6 +3,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import ErrorBoundary from './components/ErrorBoundary';
 import { registerServiceWorker } from './utils/serviceWorkerRegistration';
+import './styles/fonts.css';
 import './styles/globals.css';
 import './styles/deep-trade-tokens.css';
 import './styles/trade-deploy-ui.css';
