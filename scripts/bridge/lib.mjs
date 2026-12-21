@@ -245,3 +245,26 @@ export function parseHeaderText(text) {
   }
   return out;
 }
+
+/** Only method-not-found indicates a legacy node. The relay loop backs off on outages. */
+export async function readBridgeStatus(url, headers, fetchImpl = fetch, timeoutMs = 10_000) {
+  const method = 'boing_getBridgeStatus';
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: [] }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(method + ': HTTP ' + res.status);
+  const body = await res.json();
+  if (body?.jsonrpc !== '2.0' || body.id !== 1) throw new Error(method + ': invalid RPC response');
+  if (body.error) {
+    if (body.error.code === -32601) return null;
+    throw new Error(method + ': RPC error ' + body.error.code);
+  }
+  const status = body.result;
+  if (!Array.isArray(status?.claim_quorum?.attestors) || !('claim_limits' in status)) {
+    throw new Error(method + ': incomplete bridge status');
+  }
+  return status;
+}

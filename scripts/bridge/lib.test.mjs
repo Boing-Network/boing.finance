@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as ed from '@noble/ed25519';
 import { sha512 } from '@noble/hashes/sha512';
 import {
-  bytesToHex, hexToBytes, burnSignableHash, encodeAttestationEvidence, bridgeEscrowAccount,
+  readBridgeStatus, bytesToHex, hexToBytes, burnSignableHash, encodeAttestationEvidence, bridgeEscrowAccount,
   claimIdFromBurn, feeSplit, pairedBaseChainId, lockFromBlockTx, u128le, parseKeyList, sameLog, confirmBurnOnChain, parseHeaderText,
 } from './lib.mjs';
 
@@ -107,4 +107,28 @@ test('parseHeaderText reads Name: value lines and refuses junk', () => {
   assert.deepEqual(parseHeaderText('# gate\r\nX-Boing-Origin-Gate: abc:def \n\n'), { 'X-Boing-Origin-Gate': 'abc:def' });
   assert.deepEqual(parseHeaderText(''), {});
   assert.throws(() => parseHeaderText('no colon here'), /Name: value/);
+});
+
+test('bridge status treats only method-not-found as legacy', async () => {
+  const read = (reply) => readBridgeStatus('https://rpc.test', {}, async () =>
+    Response.json({ jsonrpc: '2.0', id: 1, ...reply }));
+  const result = { claim_limits: { per_claim: '123' }, claim_quorum: { attestors: [] } };
+  assert.deepEqual(await read({ result }), result);
+  assert.equal(await read({ error: { code: -32601 } }), null);
+  await assert.rejects(read({ error: { code: -32000 } }), /RPC error/);
+  await assert.rejects(read({ id: 2, result }), /invalid RPC/);
+  await assert.rejects(read({ result: {} }), /incomplete/);
+  await assert.rejects(readBridgeStatus('https://rpc.test', {}, async () =>
+    new Response('Bad Gateway', { status: 502 })), /HTTP 502/);
+});
+
+test('bridge status aborts a stalled read without falling back to legacy behavior', async () => {
+  const stalled = async (_url, { signal }) => new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, 1000);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  });
+  await assert.rejects(readBridgeStatus('https://rpc.test', {}, stalled, 10), { name: 'TimeoutError' });
 });
