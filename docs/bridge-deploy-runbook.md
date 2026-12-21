@@ -1,4 +1,4 @@
-# Boing ↔ Base bridge: Base Sepolia deploy runbook
+# Boing â†” Base bridge: Base Sepolia deploy runbook
 
 For the operator (Nico). Every step that signs runs on your own machine with your own keys. Nothing
 here asks you to paste a key anywhere: keys live in Foundry's encrypted keystore or in `chmod 600`
@@ -18,11 +18,11 @@ boing.network `docs/BOING-BASE-BRIDGE.md`.*
 | Attestor secp256k1 key, registered on the vault | Relayer host | Relayer (keystore + password file) |
 | Claim attestor Ed25519 key, registered on Boing with `BridgeSetAttestor` | Relayer host | Relayer (key file). **Not** the validator's consensus key |
 | Guardian key (may pause at once, and cancel a scheduled owner action; can't unpause) | Anywhere | You |
-| Relayer process | Same server as the testnet validator | — |
+| Relayer process | Same server as the testnet validator | â€” |
 
 ## Order of operations
 
-1. Steps 1–8 below (deploy and dry-run the relayer) can happen any time. They touch only Base Sepolia.
+1. Steps 1â€“8 below (deploy and dry-run the relayer) can happen any time. They touch only Base Sepolia.
 2. **Activation on Boing** is pinned at block **300,000** by boing.network testnet-v0.1.36 (step 9).
    Do not set `BOING_BRIDGE_ACTIVATION_HEIGHT` by hand: a testnet node refuses a value different from
    the pinned one.
@@ -137,7 +137,7 @@ Every owner function (`replaceValidatorSet`, `upsertValidator`, `setMintCaps`, `
 T=0x...   # timelock
 DATA=$(cast calldata "setMintCaps(uint256,uint256)" 250000000000000000000000 10000000000000000000000)
 SALT=0x$(openssl rand -hex 32)
-# 1. In the Safe (Transaction Builder → custom data), to = $T, value 0, data =
+# 1. In the Safe (Transaction Builder â†’ custom data), to = $T, value 0, data =
 cast calldata "schedule(address,uint256,bytes,bytes32,bytes32,uint256)" $V 0 $DATA 0x0000000000000000000000000000000000000000000000000000000000000000 $SALT 86400
 # 2. After 24 h, the same with execute:
 cast calldata "execute(address,uint256,bytes,bytes32,bytes32)" $V 0 $DATA 0x0000000000000000000000000000000000000000000000000000000000000000 $SALT
@@ -192,7 +192,7 @@ node attest-relayer.mjs once --dry-run   # finds work and prints what it would s
 ```
 
 `check` should show the vault owner as a timelock with an 86400 s delay, the ECDSA attestor
-registered with stake 100, the Ed25519 attestor "signs claims for validator 0x55bc…", the Boing claim
+registered with stake 100, the Ed25519 attestor "signs claims for validator 0x55bcâ€¦", the Boing claim
 limits (10,000 per claim, 50,000 per UTC day), and `claim quorum: 1 of 1`. Before block 300,000 it
 warns that the bridge is off and that the attestor isn't registered yet; that is expected.
 
@@ -224,19 +224,19 @@ REACT_APP_BOING_BASE_BRIDGE_VAULT=<vault>
 REACT_APP_BRIDGED_BOING_TOKEN=<BridgedBoing>
 ```
 
-The Boing ↔ Base tab currently explains the flow; it does not yet send locks or burns itself.
+The Boing â†” Base tab currently explains the flow; it does not yet send locks or burns itself.
 
 ## 11. Smoke test (after activation)
 
 ```bash
 # Lock 1 BOING from a throwaway faucet-funded testnet account:
 BOING_SECRET_FILE=~/.boing-bridge/test-account.key node smoke-lock.mjs 1 0xYourBaseSepoliaAddress
-# The relayer mints ≈0.990 bBOING (0.5% Boing fee, then 0.5% vault fee).
+# The relayer mints â‰ˆ0.990 bBOING (0.5% Boing fee, then 0.5% vault fee).
 
 # Burn it back to a Boing account (32-byte hex):
 cast send $V "burnToBoing(uint256,bytes32)" <amount-in-wei> 0x<boing-account> \
   --account <your-test-wallet> --rpc-url $BASE_SEPOLIA_RPC
-# Once the Base block is finalized (~15–20 min), the relayer sends BridgeClaimFromBase.
+# Once the Base block is finalized (~15â€“20 min), the relayer sends BridgeClaimFromBase.
 ```
 
 Invariant to watch: bBOING `totalSupply()` equals the Boing escrow balance
@@ -266,3 +266,9 @@ claim caps bound what the old key can unlock.
 - More than one independent attestor on both sides; the vault stake mirror must follow the Boing
   validator set.
 - Base mainnet deploy needs its own script (this one refuses any chain but 84532).
+
+## Relayer checkpoint checks
+
+Configure distinct provider hosts operated independently. With BASE_FINALITY=finalized the scanner waits for the lowest finalized height across the primary and every verifier. Before advancing it checks the full block hashes at the cursor and common head, then compares the ordered burn logs for each range, including empty ranges. Set BASE_LOG_CHUNK within the smallest provider range limit. If a provider regresses, times out or disagrees, check the provider before resuming. Preserve the cursor. Do not lower the finality setting. Each claim still requires matching receipts, recorded burns and sufficient registered claim keys at an active height. Boing locks require an explicit finalized height.
+
+Optional MAX_MINT_EXECUTION_WEI limits each mint's execution gas cost in wei using the estimated gas plus 20% headroom and the EIP-1559 maximum fee. Allow separately for L1 data fees. A missing fee quote or one above the limit delays the mint for retry.

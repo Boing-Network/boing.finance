@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as ed from '@noble/ed25519';
 import { sha512 } from '@noble/hashes/sha512';
 import {
+  agreedHead, agreedLogs, cappedMintFees, checkVerifierHosts, requireClaimQuorum,
   readBridgeStatus, bytesToHex, hexToBytes, burnSignableHash, encodeAttestationEvidence, bridgeEscrowAccount,
   claimIdFromBurn, feeSplit, pairedBaseChainId, lockFromBlockTx, u128le, parseKeyList, sameLog, confirmBurnOnChain, parseHeaderText,
 } from './lib.mjs';
@@ -131,4 +132,57 @@ test('bridge status aborts a stalled read without falling back to legacy behavio
     }, { once: true });
   });
   await assert.rejects(readBridgeStatus('https://rpc.test', {}, stalled, 10), { name: 'TimeoutError' });
+});
+
+const provider = (head, byte = '1', logs = []) => ({
+  head, getBlock: async number => ({ number, hash: '0x' + byte.repeat(64) }), getLogs: async () => [...logs],
+});
+const safe = async p => p.head;
+test('scan only the common finalized range, never rewind', async () => {
+  const ps = [provider(111), provider(105), provider(109)];
+  assert.equal(await agreedHead(ps, safe, 100), 105);
+  assert.equal(await agreedHead(ps, safe, 105), 105);
+  await assert.rejects(agreedHead(ps, safe, 106), /behind/);
+  await assert.rejects(agreedHead([provider(NaN)], safe, 100), /Invalid/);
+});
+test('disagreeing hashes, missing block and RPC failure stop advancement', async () => {
+  await assert.rejects(agreedHead([provider(5), provider(6,'2')], safe, 2), /disagreement/);
+  const p = provider(6);
+  p.getBlock = async n => n === 2 ? null : provider(6).getBlock(n);
+  await assert.rejects(agreedHead([p], safe, 2), /Missing/);
+  await assert.rejects(agreedHead([p], async () => { throw Error('timeout'); }, 2), /timeout/);
+});
+test('empty, omitted, removed and reordered logs', async () => {
+  const filter = {fromBlock: 2, toBlock: 4};
+  const a = {index: 1, blockNumber: 3, data:'0x01'};
+  const b = {...a, index: 2};
+  const logs = (...ls) => provider(6,'1',ls);
+  assert.deepEqual(await agreedLogs([logs(),logs()],filter), []);
+  assert.deepEqual(await agreedLogs([logs(b,a),logs(a,b)],filter), [a,b]);
+  await assert.rejects(agreedLogs([logs(),logs(a)],filter), /disagreement/);
+  await assert.rejects(agreedLogs([logs(a),logs({...a, data:'0x02'})],filter), /disagreement/);
+  await assert.rejects(agreedLogs([logs({...a, removed:true})],filter), /Invalid/);
+});
+test('paths or alternate ports cannot duplicate a verifier', () => {
+  assert.throws(() => checkVerifierHosts('https://a.test', ['https://b.test','https://B.test.:9090/x']), /distinct/);
+});
+test('only active, registered, distinct claim keys count', () => {
+  const q = {needed:1, counting:1, attestors:[{registered:false, attestor:'A'}]};
+  const bs = {as_of_height:4, active_from_height:5, claim_quorum:q};
+  assert.throws(() => requireClaimQuorum(bs,['a']), /inactive/);
+  bs.as_of_height++;
+  assert.throws(() => requireClaimQuorum(bs,['a']), /insufficient/);
+  q.attestors[0].registered=true;
+  requireClaimQuorum(bs,['a']);
+  assert.throws(() => requireClaimQuorum(bs,['b']), /insufficient/);
+  q.needed=q.counting=2;
+  q.attestors.push(q.attestors[0]);
+  assert.throws(() => requireClaimQuorum(bs,['a','a']), /insufficient/);
+});
+
+test('mint execution cap includes gas estimate headroom and requires fee data', () => {
+  const fees = { maxFeePerGas: 5n, maxPriorityFeePerGas: 1n };
+  assert.deepEqual(cappedMintFees(11n, fees, 70n), {gasLimit: 14n, ...fees});
+  assert.throws(() => cappedMintFees(11n, fees, 69n), /above cap/);
+  assert.throws(() => cappedMintFees(11n, {}, 70n), /unavailable/);
 });

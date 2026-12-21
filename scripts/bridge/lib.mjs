@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the Boing ↔ Base relayer. Every digest here must match, byte for byte:
+ * Pure helpers for the Boing â†” Base relayer. Every digest here must match, byte for byte:
  * - boing.network `crates/boing-primitives/src/bridge.rs` (BLAKE3 burn digest, escrow, claim id)
  * - `contracts/bridge/src/BoingBridgeVault.sol` (keccak mint digest, burn id)
  * `lib.test.mjs` pins them to vectors printed by the Rust code and to the vault's own `mintDigest`.
@@ -79,7 +79,7 @@ export function need32(b, what) {
 
 // ---- protocol rules -------------------------------------------------------------------------
 
-/** Mirrors `bridge_paired_base_chain_id`: mainnet ↔ Base mainnet, everything else ↔ Base Sepolia. */
+/** Mirrors `bridge_paired_base_chain_id`: mainnet â†” Base mainnet, everything else â†” Base Sepolia. */
 export function pairedBaseChainId(boingChainId) {
   return BigInt(boingChainId) === BOING_MAINNET_CHAIN_ID ? BASE_MAINNET_CHAIN_ID : BASE_SEPOLIA_CHAIN_ID;
 }
@@ -103,7 +103,7 @@ export function claimConsumedKey(claimId) {
   return blake3(concat(CLAIM_USED_DOMAIN, need32(claimId, 'claimId')));
 }
 
-/** `bridge_burn_signable_hash` — what Boing validators Ed25519-sign for `BridgeClaimFromBase`. */
+/** `bridge_burn_signable_hash` â€” what Boing validators Ed25519-sign for `BridgeClaimFromBase`. */
 export function burnSignableHash({ boingChainId, sourceChainId, burnId, burnNonce, recipient, amount }) {
   return blake3(
     concat(
@@ -120,7 +120,7 @@ export function burnSignableHash({ boingChainId, sourceChainId, burnId, burnNonc
 
 /**
  * bincode of `BridgeAttestationEvidence { digest: [u8;32], attestations: Vec<{ attester: AccountId, signature: Signature }> }`
- * = digest(32) ‖ u64 count ‖ per item: attester(32) ‖ u64(64) ‖ sig(64). `Signature` uses serialize_bytes.
+ * = digest(32) â€– u64 count â€– per item: attester(32) â€– u64(64) â€– sig(64). `Signature` uses serialize_bytes.
  */
 export function encodeAttestationEvidence(digest, attestations) {
   need32(digest, 'digest');
@@ -154,8 +154,8 @@ export function vaultBurnId({ localChainId, blockChainId, vault, boingChainId, f
 }
 
 /**
- * A successful `BridgeLockToBase` from a block (with receipts) → the mint it entitles.
- * Receipt `return_data` = lock_nonce u64 LE ‖ dest_chain_id u64 LE ‖ dest_recipient(20).
+ * A successful `BridgeLockToBase` from a block (with receipts) â†’ the mint it entitles.
+ * Receipt `return_data` = lock_nonce u64 LE â€– dest_chain_id u64 LE â€– dest_recipient(20).
  * Returns null for anything that is not a successful lock. Throws if payload and receipt disagree.
  */
 export function lockFromBlockTx(tx, receipt) {
@@ -267,4 +267,71 @@ export async function readBridgeStatus(url, headers, fetchImpl = fetch, timeoutM
     throw new Error(method + ': incomplete bridge status');
   }
   return status;
+}
+
+export function checkVerifierHosts(primary, others) {
+  const hosts = [primary, ...others].map(url => new URL(url).hostname.toLowerCase().replace(/\.$/, ''));
+  if (new Set(hosts).size !== hosts.length) throw new Error('Base providers must have distinct hosts');
+}
+
+function height(n) {
+  if (!Number.isSafeInteger(n) || n < 0) throw new Error('Invalid Base height');
+  return n;
+}
+
+// A lower finalized tag must stall a scan, never rewind a durable cursor.
+export async function agreedHead(providers, safeHead, cursor) {
+  height(cursor);
+  const heads = await Promise.all(providers.map(p => safeHead(p)));
+  const head = Math.min(...heads.map(height));
+  if (head < cursor) throw new Error(`Base finality behind checkpoint (${head} < ${cursor}); waiting`);
+  if (head === cursor) return head;
+  await agreeBlock(providers, head);
+  if (cursor > 0) await agreeBlock(providers, cursor);
+  return head;
+}
+
+async function agreeBlock(providers, n) {
+  const blocks = await Promise.all(providers.map(p => p.getBlock(n)));
+  const hashes = blocks.map(b => {
+    if (b?.number !== n || !/^0x[a-f0-9]{64}$/i.test(b.hash)) throw new Error(`Missing Base block ${n}`);
+    return b.hash.toLowerCase();
+  });
+  if (new Set(hashes).size !== 1) throw new Error(`Base hash disagreement at ${n}`);
+}
+
+// Compare even empty ranges. A dropped log must not become a permanent skipped burn.
+export async function agreedLogs(providers, filter) {
+  const batches = await Promise.all(providers.map(p => p.getLogs(filter)));
+  for (const logs of batches) {
+    if (!Array.isArray(logs) || logs.some(l => l.removed || height(l.blockNumber) < filter.fromBlock ||
+        l.blockNumber > filter.toBlock || !Number.isSafeInteger(l.index))) throw new Error('Invalid Base log range');
+    logs.sort((a,b) => a.blockNumber - b.blockNumber || a.index - b.index);
+  }
+  const [first, ...others] = batches;
+  if (others.some(logs => logs.length !== first.length || logs.some((l,i) => !sameLog(first[i], l)))) {
+    throw new Error(`Base burn log disagreement at ${filter.fromBlock}-${filter.toBlock}`);
+  }
+  return first;
+}
+
+export function requireClaimQuorum(status, ids) {
+  const q = status?.claim_quorum;
+  if (!Number.isSafeInteger(q?.needed) || q.needed < 1 || !Array.isArray(q.attestors) ||
+      q.counting !== q.attestors.length || status.as_of_height == null || status.active_from_height == null ||
+      status.as_of_height < status.active_from_height) throw new Error('Claim quorum unavailable or inactive');
+  const loaded = new Set(ids.map(id => id.toLowerCase()));
+  const matched = new Set(q.attestors.filter(a => a.registered && loaded.has(a.attestor.toLowerCase()))
+    .map(a => a.attestor.toLowerCase()));
+  if (matched.size < q.needed) throw new Error(`Registered claim quorum insufficient (${matched.size}/${q.needed})`);
+}
+
+// L1 data fees on rollups are separate from the execution gas limit.
+export function cappedMintFees(estimate, fees, limit) {
+  const gasLimit = (estimate * 12n + 9n) / 10n;
+  const { maxFeePerGas, maxPriorityFeePerGas } = fees;
+  if (estimate <= 0n || maxFeePerGas == null || maxPriorityFeePerGas == null ||
+      maxFeePerGas <= 0n || maxPriorityFeePerGas < 0n || maxPriorityFeePerGas > maxFeePerGas ||
+      gasLimit * maxFeePerGas > limit) throw new Error('Mint execution fee unavailable or above cap');
+  return { gasLimit, maxFeePerGas, maxPriorityFeePerGas };
 }
