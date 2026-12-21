@@ -422,7 +422,7 @@ export const createAPIRoutes = () => {
       }
 
       // KV cache check (Cloudflare Workers KV) - 5 min TTL
-      const cacheKey = `analytics:${range}:${[...networks].sort().join(',')}`;
+      const cacheKey = `analytics:v2:${range}:${[...networks].sort().join(',')}`;
       if (c.env.CACHE) {
         try {
           const cached = await c.env.CACHE.get(cacheKey);
@@ -513,9 +513,16 @@ export const createAPIRoutes = () => {
       // Fallback to real-time data if no historical data available
       if (!useHistorical) {
         analyticsData = await analyticsService.getAnalyticsData(range, networks);
-        if (analyticsData) {
-          analyticsData.source = 'realtime';
+        if (!analyticsData) {
+          c.header('Cache-Control', 'no-store');
+          c.header('Retry-After', '60');
+          return c.json({
+            success: false,
+            code: 'ANALYTICS_UNAVAILABLE',
+            error: 'No recent analytics are available for the requested networks. Please retry later.'
+          }, 503);
         }
+        analyticsData.source = 'realtime';
       }
 
       // Add user activity aggregation if analytics data exists

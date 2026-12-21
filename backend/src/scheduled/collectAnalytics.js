@@ -13,6 +13,7 @@ export default {
     const rows = [];
     for (const range of ['24h', '7d', '30d', '1y']) {
       const data = await service.getAnalyticsData(range, networks, inputs);
+      if (!data) continue;
       for (const network of networks) {
         const name = service.getNetworkName(network);
         const stats = data.networkStats[name];
