@@ -26,6 +26,11 @@ const DEFILLAMA_TO_CHAIN = {
   solana: 0, // not EVM
 };
 
+function validVolume(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return false;
+  return Number.isFinite(Number(value)) && Number(value) >= 0;
+}
+
 class AnalyticsService {
   constructor(env) {
     this.env = env;
@@ -57,13 +62,13 @@ class AnalyticsService {
       const networkName = chainId ? this.getNetworkName(chainId) : networkId;
 
       let networkVol = 0;
+      let measured = 0;
       for (const pool of pools) {
         const attrs = pool?.attributes || {};
         const name = attrs.name || 'Unknown / Unknown';
-        const volUsd = attrs.volume_usd;
-        const vol24h = typeof volUsd === 'object' && volUsd?.h24 != null
-          ? parseFloat(volUsd.h24) || 0
-          : 0;
+        if (!validVolume(attrs.volume_usd?.h24)) continue;
+        const vol24h = Number(attrs.volume_usd.h24);
+        measured++;
         const reserve = parseFloat(attrs.reserve_in_usd) || 0;
         networkVol += vol24h;
 
@@ -82,11 +87,11 @@ class AnalyticsService {
         });
       }
 
-      if (networkVol > 0) {
+      if (measured > 0) {
         networkStats[networkName] = {
           volume: Math.round(networkVol).toString(),
           liquidity: '0',
-          pools: pools.length,
+          pools: measured,
           users: 0,
           transactions: 0
         };
@@ -171,6 +176,7 @@ class AnalyticsService {
     const breakdownKey = range === '24h' ? 'breakdown24h' : 'breakdown30d';
 
     for (const proto of llamaData.protocols) {
+      if (!validVolume(proto?.[volumeField])) continue;
       const breakdown = proto[breakdownKey];
       if (!breakdown || typeof breakdown !== 'object') continue;
 
@@ -178,16 +184,18 @@ class AnalyticsService {
       let breakdownSum = 0;
       // The feed nests DEX volumes under each chain. For periods without a
       // chain breakdown, estimate shares using the trailing month.
-      if (protoPeriodTotal <= 0) continue;
+
       for (const pairs of Object.values(breakdown)) {
-        for (const vol of Object.values(pairs || {})) breakdownSum += Number(vol) || 0;
+        for (const vol of Object.values(pairs || {})) if (validVolume(vol)) breakdownSum += Number(vol);
       }
-      const scale = breakdownSum > 0 && protoPeriodTotal > 0 ? protoPeriodTotal / breakdownSum : 1;
+      if (!Number.isFinite(breakdownSum) || (!breakdownSum && protoPeriodTotal > 0)) continue;
+      const scale = breakdownSum > 0 ? protoPeriodTotal / breakdownSum : 1;
 
       for (const [chainKey, pairs] of Object.entries(breakdown)) {
         const chainId = DEFILLAMA_TO_CHAIN[chainKey.toLowerCase()];
         if (chainId === 0 || (networks.length > 0 && !networks.includes(chainId))) continue;
 
+        if (!pairs || typeof pairs !== 'object' || !Object.values(pairs).some(validVolume)) continue;
         const networkName = this.getNetworkName(chainId);
         if (!networkStats[networkName]) {
           networkStats[networkName] = { volume: 0, liquidity: 0, pools: 0, users: 0, transactions: 0 };
@@ -196,7 +204,8 @@ class AnalyticsService {
         let chainVol = 0;
         const pairData = typeof pairs === 'object' ? pairs : {};
         for (const [dexName, vol] of Object.entries(pairData)) {
-          const raw = typeof vol === 'number' ? vol : parseFloat(vol) || 0;
+          if (!validVolume(vol)) continue;
+          const raw = Number(vol);
           const v = raw * scale;
           chainVol += v;
           const pairKey = `${dexName}|${networkName}`;
@@ -253,7 +262,9 @@ class AnalyticsService {
       let totalTransactions = 0;
 
       // Primary: GeckoTerminal (real token pairs like WETH/USDC)
-      const geckoBuilt = this.buildFromGeckoTerminal(geckoPools);
+      const geckoBuilt = this.buildFromGeckoTerminal(Object.fromEntries(
+        Object.entries(geckoPools || {}).filter(([id]) => targetNetworks.includes(GEECKO_TO_CHAIN[id]))
+      ));
       if (range === '24h' && (Object.keys(geckoBuilt.networkStats).length > 0 || geckoBuilt.topPairs.length > 0)) {
         networkStats = geckoBuilt.networkStats;
         topPairs = geckoBuilt.topPairs;
@@ -279,22 +290,10 @@ class AnalyticsService {
         if (topPairs.length === 0 && llamaBuilt.topPairs.length > 0) {
           topPairs = llamaBuilt.topPairs;
         }
-        if (totalVolume === 0 && llamaData) {
-          const rootTotal = {
-            '24h': llamaData.total24h,
-            '7d': llamaData.total7d,
-            '30d': llamaData.total30d,
-            '1y': llamaData.total1y,
-            all: llamaData.totalAllTime,
-          }[range];
-          if (rootTotal) totalVolume = rootTotal;
-        }
       }
 
-      // Final fallback: CoinGecko total volume (24h global only)
-      if (totalVolume === 0 && range === '24h' && globalMarketData?.data?.total_volume?.usd) {
-        totalVolume = globalMarketData.data.total_volume.usd;
-      }
+      // Market-wide figures cannot substitute for a requested network.
+      if (!Object.keys(networkStats).length || !Number.isFinite(totalVolume)) return null;
 
       topPairs.sort((a, b) => parseFloat(b.volume) - parseFloat(a.volume));
       const top10Pairs = topPairs.slice(0, 10);

@@ -165,3 +165,44 @@ test('events migration supports the live feed and filters unrelated rows', async
   assert.equal(res.status, 200);
   assert.deepEqual(body.data.map(row => row.eventName), ['swap']);
 });
+
+test('analytics reports unavailable without caching a zero or a global total', async (t) => {
+  const { default: Analytics } = await import('../src/services/analyticsService.js');
+  const writes = [];
+  const env = migratedEnv({ CACHE: {
+    get: async key => key === 'analytics:24h:1' ? '{"success":true,"data":{"totalVolume":"0"}}' : null,
+    put: async key => writes.push(key)
+  } });
+  await env.DB.exec(readFileSync(join(root, 'drizzle/0002_analytics_snapshots.sql'), 'utf8'));
+  t.mock.method(Analytics.prototype, 'fetchInputs', async () => [
+    { data: { total_volume: { usd: 123 } } },
+    { base: [{ attributes: { volume_usd: { h24: '82' } } }] },
+    { total24h: 99, protocols: [] }
+  ]);
+  const { res, body } = await get('/api/analytics?range=24h&networks=1', env);
+  assert.equal(res.status, 503);
+  assert.equal(body.code, 'ANALYTICS_UNAVAILABLE');
+  assert.equal(res.headers.get('retry-after'), '60');
+  assert.match(res.headers.get('cache-control'), /no-store/);
+  assert.ok(!writes.some(key => key.startsWith('analytics:')));
+});
+
+test('analytics distinguishes measured zero from missing volume and filters networks', async () => {
+  const { default: Analytics } = await import('../src/services/analyticsService.js');
+  const a = new Analytics({});
+  const pool = h24 => [{ attributes: { volume_usd: { h24 } } }];
+  for (const v of [null, '', 'oops', -1, Infinity]) {
+    assert.equal(await a.getAnalyticsData('24h', [1], [null, { eth: pool(v) }, null]), null);
+  }
+  const data = await a.getAnalyticsData('24h', [1], [null, { eth: pool('0'), base: pool(900) }, null]);
+  assert.equal(data.totalVolume, '0');
+  assert.deepEqual(Object.keys(data.networkStats), ['Ethereum']);
+  assert.equal(data.topPairs.length, 1);
+});
+
+test('collector refuses to publish snapshots during a full feed outage', async (t) => {
+  const { default: Analytics } = await import('../src/services/analyticsService.js');
+  t.mock.method(Analytics.prototype, 'fetchInputs', async () => [null, {}, null]);
+  const collector = (await import('../src/scheduled/collectAnalytics.js')).default;
+  await assert.rejects(collector.scheduled({}, migratedEnv()), /No network analytics/);
+});
