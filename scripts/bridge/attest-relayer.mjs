@@ -513,6 +513,8 @@ async function passToBoing(ctx, state) {
     for (const l of logs) await handleBurn(ctx, state, l);
     state.baseBlock = to;
     await saveState(state);
+    // Public providers throttle bursts when a new finalized epoch opens many log pages.
+    if (to < head) await sleep(2500);
   }
 }
 
