@@ -21,7 +21,6 @@ const TB = '0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3';
 const FV = '0x31357854f6371c8bafac0ff20296608d87db532bef06de8066d1fdd32c824b4e';
 const P1 = '0x97c6a9409904b3588db867643c89aa8696c1f9e4b20d0dfef309e621215c3158';
 const P2 = '0x9261b793dd4dcfbd7a0583b19b525f34910ecd5ce6b34d0520b3e8351b20c02e';
-const RPC = process.env.BOING_E2E_RPC || 'https://testnet-rpc.boing.network';
 const SHOTS = process.env.E2E_SHOT_DIR || '';
 
 const u128 = (n) => `0x${'0'.repeat(32)}${BigInt(n).toString(16).padStart(32, '0')}`;
@@ -50,6 +49,13 @@ const TOKENS = [
 function answer(call) {
   const m = call?.method;
   const p = call?.params || [];
+  // Storage above models legacy token balances. Never mix live contract
+  // layouts or account data into this fixture, including in mixed batches.
+  if (m === 'boing_getContractCode') return { bytecode: '0x' };
+  if (m === 'boing_chainId') return 6913;
+  if (m === 'boing_chainHeight') return 1;
+  if (m === 'boing_getAccount') return { balance: '0', nonce: 0 };
+  if (m === 'boing_getNetworkInfo') return { chain_id: 6913, head_height: 1 };
   if (m === 'boing_listDexPools') {
     return { pools: POOLS.map((x) => ({ ...x, reserveA: String(x.reserveA), reserveB: String(x.reserveB), tokenADecimals: 0, tokenBDecimals: 0 })), nextCursor: null };
   }
@@ -77,17 +83,19 @@ async function mockChain(page) {
         /* not JSON */
       }
       const calls = Array.isArray(body) ? body : [body];
-      const local = calls.map(answer);
-      if (local.every((r) => r !== undefined)) {
-        const out = calls.map((c, i) => ({ jsonrpc: '2.0', id: c?.id ?? null, result: local[i] }));
-        return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(Array.isArray(body) ? out : out[0]) });
-      }
-      try {
-        const res = await route.fetch({ url: RPC, method: 'POST', headers: { 'content-type': 'application/json' }, postData: req.postData() ?? '' });
-        await route.fulfill({ status: res.status(), contentType: 'application/json', headers: cors, body: await res.body() });
-      } catch {
-        /* page closed */
-      }
+      const out = calls.map((call) => {
+        const result = answer(call);
+        const reply = { jsonrpc: '2.0', id: call?.id ?? null };
+        return result === undefined
+          ? { ...reply, error: { code: -32601, message: 'Method outside pool fixture' } }
+          : { ...reply, result };
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: cors,
+        body: JSON.stringify(Array.isArray(body) ? out : out[0]),
+      });
     }
   );
 }
@@ -117,6 +125,10 @@ async function wallet(page) {
 
 const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
 const noHex = async (loc) => expect(await loc.innerText()).not.toMatch(/0x[0-9a-f]{16,}/i);
+
+// Keep repeat navigations under Playwright routing. A registered worker
+// can serve a cached document or intercept calls before the RPC fixture.
+test.use({ serviceWorkers: 'block' });
 
 test.describe('Simple Pools and Your liquidity', () => {
   test.beforeEach(async ({ page }) => {
