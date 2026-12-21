@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the Boing â†” Base relayer. Every digest here must match, byte for byte:
+ * Pure helpers for the Boing ↔ Base relayer. Every digest here must match, byte for byte:
  * - boing.network `crates/boing-primitives/src/bridge.rs` (BLAKE3 burn digest, escrow, claim id)
  * - `contracts/bridge/src/BoingBridgeVault.sol` (keccak mint digest, burn id)
  * `lib.test.mjs` pins them to vectors printed by the Rust code and to the vault's own `mintDigest`.
@@ -79,7 +79,7 @@ export function need32(b, what) {
 
 // ---- protocol rules -------------------------------------------------------------------------
 
-/** Mirrors `bridge_paired_base_chain_id`: mainnet â†” Base mainnet, everything else â†” Base Sepolia. */
+/** Mirrors `bridge_paired_base_chain_id`: mainnet ↔ Base mainnet, everything else ↔ Base Sepolia. */
 export function pairedBaseChainId(boingChainId) {
   return BigInt(boingChainId) === BOING_MAINNET_CHAIN_ID ? BASE_MAINNET_CHAIN_ID : BASE_SEPOLIA_CHAIN_ID;
 }
@@ -103,7 +103,7 @@ export function claimConsumedKey(claimId) {
   return blake3(concat(CLAIM_USED_DOMAIN, need32(claimId, 'claimId')));
 }
 
-/** `bridge_burn_signable_hash` â€” what Boing validators Ed25519-sign for `BridgeClaimFromBase`. */
+/** `bridge_burn_signable_hash` — what Boing validators Ed25519-sign for `BridgeClaimFromBase`. */
 export function burnSignableHash({ boingChainId, sourceChainId, burnId, burnNonce, recipient, amount }) {
   return blake3(
     concat(
@@ -120,7 +120,7 @@ export function burnSignableHash({ boingChainId, sourceChainId, burnId, burnNonc
 
 /**
  * bincode of `BridgeAttestationEvidence { digest: [u8;32], attestations: Vec<{ attester: AccountId, signature: Signature }> }`
- * = digest(32) â€– u64 count â€– per item: attester(32) â€– u64(64) â€– sig(64). `Signature` uses serialize_bytes.
+ * = digest(32) ‖ u64 count ‖ per item: attester(32) ‖ u64(64) ‖ sig(64). `Signature` uses serialize_bytes.
  */
 export function encodeAttestationEvidence(digest, attestations) {
   need32(digest, 'digest');
@@ -154,8 +154,8 @@ export function vaultBurnId({ localChainId, blockChainId, vault, boingChainId, f
 }
 
 /**
- * A successful `BridgeLockToBase` from a block (with receipts) â†’ the mint it entitles.
- * Receipt `return_data` = lock_nonce u64 LE â€– dest_chain_id u64 LE â€– dest_recipient(20).
+ * A successful `BridgeLockToBase` from a block (with receipts) → the mint it entitles.
+ * Receipt `return_data` = lock_nonce u64 LE ‖ dest_chain_id u64 LE ‖ dest_recipient(20).
  * Returns null for anything that is not a successful lock. Throws if payload and receipt disagree.
  */
 export function lockFromBlockTx(tx, receipt) {
