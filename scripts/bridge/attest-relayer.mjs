@@ -35,6 +35,7 @@ import {
   encodeSignedTransaction,
 } from '@boing-network/boing-sdk';
 import {
+  agreedHead, agreedLogs, cappedMintFees, checkVerifierHosts, requireClaimQuorum,
   BURNED_TO_BOING_TOPIC,
   bridgeEscrowAccount,
   burnSignableHash,
@@ -262,6 +263,7 @@ async function setup() {
     die(`Boing chain ${boingChainId} pairs with Base ${pairedBaseChainId(boingChainId)}, not ${baseChainId}`);
   }
 
+  checkVerifierHosts(BASE_RPC, BASE_VERIFY_RPCS);
   const verifiers = [];
   for (const url of BASE_VERIFY_RPCS) {
     if (url === BASE_RPC) die('BASE_VERIFY_RPCS must not repeat BASE_RPC (use a different provider)');
@@ -402,7 +404,10 @@ async function passToBase(ctx, state) {
   if (state.boingHeight == null) {
     state.boingHeight = Number(env.BOING_START_HEIGHT ?? activation) - 1;
   }
-  const finalized = Number(info.finalized_height ?? info.head_height);
+  if (info.finalized_height == null || !Number.isSafeInteger(Number(info.finalized_height))) {
+    throw new Error('Boing finalized height unavailable');
+  }
+  const finalized = Number(info.finalized_height);
   const to = Math.min(finalized, state.boingHeight + BOING_BLOCKS_PER_PASS);
 
   for (let h = state.boingHeight + 1; h <= to; h++) {
@@ -467,7 +472,11 @@ async function passToBase(ctx, state) {
       }
       throw e;
     }
-    const tx = await v.mintWithAttestation(...args);
+    const fees = env.MAX_MINT_EXECUTION_WEI
+      ? cappedMintFees(await v.mintWithAttestation.estimateGas(...args), await ctx.provider.getFeeData(),
+          BigInt(env.MAX_MINT_EXECUTION_WEI))
+      : {};
+    const tx = await v.mintWithAttestation(...args, fees);
     log('INFO', `${tag}: mint sent ${tx.hash}`);
     const rc = await tx.wait(1);
     if (rc.status !== 1) throw new Error(`${tag}: mint tx ${tx.hash} reverted`);
@@ -495,14 +504,17 @@ async function passToBoing(ctx, state) {
     if (!env.BASE_START_BLOCK) die('set BASE_START_BLOCK to the vault deploy block (first run only)');
     state.baseBlock = Number(env.BASE_START_BLOCK) - 1;
   }
-  const head = await baseSafeHead(provider);
+  const providers = [provider, ...ctx.verifiers.map(v => v.provider)];
+  const head = await agreedHead(providers, baseSafeHead, state.baseBlock);
   while (state.baseBlock < head) {
     const from = state.baseBlock + 1;
     const to = Math.min(head, from + BASE_LOG_CHUNK - 1);
-    const logs = await provider.getLogs({ address: vault.target, topics: [BURNED_TO_BOING_TOPIC], fromBlock: from, toBlock: to });
+    const logs = await agreedLogs(providers, { address: vault.target, topics: [BURNED_TO_BOING_TOPIC], fromBlock: from, toBlock: to });
     for (const l of logs) await handleBurn(ctx, state, l);
     state.baseBlock = to;
     await saveState(state);
+    // Public providers throttle bursts when a new finalized epoch opens many log pages.
+    if (to < head) await sleep(2500);
   }
 }
 
@@ -543,6 +555,7 @@ async function handleBurn(ctx, state, l) {
   }
   // The burn must exist on chain as reported, on this RPC (burnRecorded) and on every independent
   // verifier RPC (same receipt log, final there too). Throws (retried next pass) on any doubt.
+  requireClaimQuorum(bs, edAttestors.map(a => bytesToHex(a.pub)));
   await confirmBurn(ctx, l, burnId, tag);
 
   const esc = await boing.getAccount(bytesToHex(escrow));

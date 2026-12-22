@@ -266,3 +266,9 @@ claim caps bound what the old key can unlock.
 - More than one independent attestor on both sides; the vault stake mirror must follow the Boing
   validator set.
 - Base mainnet deploy needs its own script (this one refuses any chain but 84532).
+
+## Relayer checkpoint checks
+
+Configure distinct provider hosts operated independently. With BASE_FINALITY=finalized the scanner waits for the lowest finalized height across the primary and every verifier. Before advancing it checks the full block hashes at the cursor and common head, then compares the ordered burn logs for each range, including empty ranges. Set BASE_LOG_CHUNK within the smallest provider range limit. If a provider regresses, times out or disagrees, check the provider before resuming. Preserve the cursor. Do not lower the finality setting. Each claim still requires matching receipts, recorded burns and sufficient registered claim keys at an active height. Boing locks require an explicit finalized height.
+
+Optional MAX_MINT_EXECUTION_WEI limits each mint's execution gas cost in wei using the estimated gas plus 20% headroom and the EIP-1559 maximum fee. Allow separately for L1 data fees. A missing fee quote or one above the limit delays the mint for retry.
