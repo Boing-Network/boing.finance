@@ -35,7 +35,7 @@ import {
   encodeSignedTransaction,
 } from '@boing-network/boing-sdk';
 import {
-  agreedHead, agreedLogs, cappedMintFees, checkVerifierHosts, requireClaimQuorum,
+  agreedHead, agreedLogs, alchemyLogs, scanPages, cappedMintFees, checkVerifierHosts, requireClaimQuorum,
   BURNED_TO_BOING_TOPIC,
   bridgeEscrowAccount,
   burnSignableHash,
@@ -506,16 +506,14 @@ async function passToBoing(ctx, state) {
   }
   const providers = [provider, ...ctx.verifiers.map(v => v.provider)];
   const head = await agreedHead(providers, baseSafeHead, state.baseBlock);
-  while (state.baseBlock < head) {
-    const from = state.baseBlock + 1;
-    const to = Math.min(head, from + BASE_LOG_CHUNK - 1);
-    const logs = await agreedLogs(providers, { address: vault.target, topics: [BURNED_TO_BOING_TOPIC], fromBlock: from, toBlock: to });
+  const readers = [provider, ...ctx.verifiers.map(v => v.url === 'base-sepolia.g.alchemy.com'
+    ? { getLogs: filter => alchemyLogs(v.provider, filter) } : v.provider)];
+  return scanPages(state.baseBlock, head, BASE_LOG_CHUNK, async (from, to) => {
+    const logs = await agreedLogs(readers, { address: vault.target, topics: [BURNED_TO_BOING_TOPIC], fromBlock: from, toBlock: to });
     for (const l of logs) await handleBurn(ctx, state, l);
+    await saveState({ ...state, baseBlock: to });
     state.baseBlock = to;
-    await saveState(state);
-    // Public providers throttle bursts when a new finalized epoch opens many log pages.
-    if (to < head) await sleep(2500);
-  }
+  }, mode === 'run', sleep);
 }
 
 async function handleBurn(ctx, state, l) {
@@ -640,23 +638,26 @@ if (mode === 'check') {
 if (dryRun) log('INFO', 'DRY RUN: nothing will be signed or sent.');
 
 const state = await loadState();
-let failures = 0;
+const retries = new Map();
 for (;;) {
   // Each direction fails on its own, so a stuck mint never holds up claims (and vice versa).
   let failed = false;
+  let catchingUp = false;
   for (const [dir, pass] of [['to-base', passToBase], ['to-boing', passToBoing]]) {
     if (direction !== 'both' && direction !== dir) continue;
+    if (Date.now() < (retries.get(dir)?.until ?? 0)) continue;
     try {
-      await pass(ctx, state);
+      const pending = await pass(ctx, state);
+      if (pending === true) catchingUp = true;
+      retries.delete(dir);
     } catch (e) {
       failed = true;
+      const count = Math.min((retries.get(dir)?.count ?? 0) + 1, 5);
+      retries.set(dir, { count, until: Date.now() + Math.min(POLL_MS * 2 ** count, 600000) });
       log('ERROR', `${dir}: ${e?.shortMessage || e?.message || String(e)}`);
     }
   }
-  if (failed) {
-    failures++;
-    if (mode === 'once') process.exit(1);
-  } else failures = 0;
+  if (failed && mode === 'once') process.exit(1);
   if (mode === 'once') break;
-  await sleep(Math.min(POLL_MS * 2 ** Math.min(failures, 5), 10 * 60_000));
+  await sleep(catchingUp ? 2500 : POLL_MS);
 }
