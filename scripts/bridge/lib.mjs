@@ -300,6 +300,42 @@ async function agreeBlock(providers, n) {
   if (new Set(hashes).size !== 1) throw new Error(`Base hash disagreement at ${n}`);
 }
 
+// Only the log query is split. Finality, block hashes and receipts use the original provider.
+export async function alchemyLogs(provider, filter, wait = ms => new Promise(r => setTimeout(r, ms))) {
+  const start = height(filter.fromBlock), end = height(filter.toBlock);
+  if (end < start || end - start >= 200) throw new Error('Invalid Alchemy page');
+  const result = [];
+  for (let page = start; page <= end; page += 50) {
+    if (page !== start) await wait(1650);
+    const slices = [];
+    for (let fromBlock = page; fromBlock <= Math.min(page + 49, end); fromBlock += 10) {
+      const toBlock = Math.min(fromBlock + 9, end);
+      slices.push((async () => {
+        const logs = await provider.getLogs({ ...filter, fromBlock, toBlock });
+        if (!Array.isArray(logs) || logs.some(l => l.removed || height(l.blockNumber) < fromBlock ||
+            l.blockNumber > toBlock)) throw new Error('Invalid Alchemy slice');
+        return logs;
+      })());
+    }
+    result.push(...(await Promise.all(slices)).flat());
+  }
+  return result;
+}
+
+// A bounded pass lets the single writer serve the opposite direction during replay.
+export async function scanPages(cursor, head, size, visit, singlePage, wait) {
+  height(cursor); height(head);
+  if (cursor > head || !Number.isSafeInteger(size) || size < 1) throw new Error('Invalid scan bounds');
+  while (cursor < head) {
+    const to = Math.min(head, cursor + size);
+    await visit(cursor + 1, to);
+    cursor = to;
+    if (singlePage) break;
+    if (cursor < head) await wait(2500);
+  }
+  return cursor < head;
+}
+
 // Compare even empty ranges. A dropped log must not become a permanent skipped burn.
 export async function agreedLogs(providers, filter) {
   const batches = await Promise.all(providers.map(p => p.getLogs(filter)));

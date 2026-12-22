@@ -186,3 +186,48 @@ test('mint execution cap includes gas estimate headroom and requires fee data', 
   assert.throws(() => cappedMintFees(11n, fees, 69n), /above cap/);
   assert.throws(() => cappedMintFees(11n, {}, 70n), /unavailable/);
 });
+import { alchemyLogs, scanPages } from './lib.mjs';
+const noWait = async () => {};
+test('Alchemy page has no gaps, preserves filters and limits fanout', async () => {
+  for (const length of [1,10,11,49,50,51,199,200]) {
+    const seen = [], waits = [];
+    const filter = { fromBlock: 42, toBlock: 41 + length, address:'vault', topics:['burn'] };
+    const getLogs = async f => {
+      assert.equal(f.address, filter.address); assert.deepEqual(f.topics, filter.topics);
+      assert.ok(f.toBlock - f.fromBlock <= 9);
+      for(let i=f.fromBlock;i<=f.toBlock;i++) seen.push(i);
+      return [{blockNumber:f.toBlock,index:0}];
+    };
+    const result = await alchemyLogs({getLogs},filter,async ms => waits.push(ms));
+    assert.deepEqual(seen, Array.from({length},(_,i)=>42+i));
+    assert.equal(result.length,Math.ceil(length/10));
+    assert.deepEqual(waits,Array(Math.ceil(length/50)-1).fill(1650));
+  }
+});
+test('invalid slice, missing event or failed RPC cannot commit a page', async () => {
+  const filter = {fromBlock:1,toBlock:20};
+  const empty = {getLogs:async()=>[]};
+  for (const getLogs of [async()=>null, async()=>[{blockNumber:11,index:0}],
+      async()=>[{blockNumber:1,index:0,removed:true}], async()=>{throw Error('429')},
+      async f=>f.fromBlock===1?[{blockNumber:1,index:0}]:[]]) {
+    let checkpoint=0;
+    await assert.rejects(scanPages(0,20,20,async (fromBlock,toBlock)=>{
+      await agreedLogs([empty,{getLogs:f=>alchemyLogs({getLogs},f,noWait)},empty],{fromBlock,toBlock});
+      checkpoint=toBlock;
+    },true,noWait));
+    assert.equal(checkpoint,0);
+  }
+  await assert.rejects(alchemyLogs(empty,{...filter,toBlock:201}));
+});
+test('run yields for Boing between pages, once drains the same inclusive ranges', async () => {
+  for (const single of [true,false]) {
+    const pages=[]; let cursor=7, turns=0;
+    do { turns++; } while(await scanPages(cursor,410,200,async (a,b)=>{pages.push([a,b]);cursor=b},single,noWait));
+    assert.deepEqual(pages,[[8,207],[208,407],[408,410]]);
+    assert.equal(turns,single?3:1);
+    assert.equal(await scanPages(410,410,200,()=>assert.fail(),single,noWait),false);
+  }
+  await assert.rejects(scanPages(4,3,1,noWait,true,noWait));
+  await assert.rejects(scanPages(4,7,0,noWait,true,noWait));
+  await assert.rejects(scanPages(4,7,1,async()=>{throw Error('disk')},true,noWait),/disk/);
+});
