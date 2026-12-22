@@ -10,7 +10,6 @@ on:
         type: choice
         options:
           - production
-          - staging
 
 jobs:
   deploy:
@@ -100,15 +99,6 @@ jobs:
           REACT_APP_LIFI_FEE_RECIPIENT_BTC: ${{ secrets.LIFI_FEE_RECIPIENT_BTC }}
           CI: false
 
-      - name: Build for Staging
-        if: inputs.environment == 'staging'
-        working-directory: frontend
-        run: node scripts/run-with-env-file.mjs env/github-build.staging.env -- npm run build:staging
-        env:
-          REACT_APP_ENV: staging
-          REACT_APP_BACKEND_URL: https://api.boing.finance
-          CI: false
-
       - name: Deploy to Cloudflare Pages (Production)
         if: github.ref == 'refs/heads/main' && inputs.environment == 'production'
         working-directory: frontend
@@ -130,35 +120,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy to Cloudflare Pages (Staging)
-        if: inputs.environment == 'staging'
-        working-directory: frontend
-        run: |
-          echo "🚀 Deploying to Cloudflare Pages (Staging)..."
-          echo "Project: boing-finance"
-          echo "Note: Project will be auto-created if it doesn't exist"
-          wrangler pages deploy dist \
-            --project-name=boing-finance \
-            --branch=staging \
-            --commit-dirty=true || {
-              echo "⚠️ Deployment failed. Checking if project exists..."
-              echo "If project doesn't exist, it will be created automatically."
-              exit 1
-            }
-        env:
-          # ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
       - name: Deployment Summary
-        if: always()
-        run: |
-          echo "## 🚀 Frontend Deployment Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ inputs.environment }}" == "production" ]; then
-            echo "✅ Deployed to **Production**: https://boing-finance-prod.pages.dev" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "✅ Deployed to **Staging**: https://boing-finance.pages.dev" >> $GITHUB_STEP_SUMMARY
-          fi
-
+        if: success() && github.ref == 'refs/heads/main' && inputs.environment == 'production'
+        run: echo "Updated the production rollback site https://boing-finance-prod.pages.dev" >> "$GITHUB_STEP_SUMMARY"
