@@ -1,36 +1,15 @@
 # Deployment & Production Configuration
 
 > 👋 **Everyday users:** production is [boing.finance](https://boing.finance). You do not deploy it.  
-> 🛠️ **Developers:** push `main` → production (backend + frontend). `staging` only deploys the frontend preview. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.  
-> 🛰️ **Operators:** frontend output directory is **`dist`**, not `build`.
+The production site runs on our own server. The former staging Pages project was retired. The remaining Cloudflare workflows are manual rollback tools. A push to main does not update the live service.
 
-Complete guide for deploying boing.finance to Cloudflare Workers and Pages, and production checklist.
+## Manual rollback
 
-```mermaid
-flowchart LR
-  Main[push main] --> Prod[Cloudflare Pages + Workers prod]
-  Staging[push staging] --> Stg[staging]
-```
-
----
-
-## Quick Start
-
-### Automated Deployment (Recommended)
-
-- **Push to `main`** → Deploys to **production**
-- **Push to `staging`** → Deploys the **staging frontend** only (backend has no staging Worker)
-
-**Requirements:** GitHub Secrets configured (see Setup). Projects auto-created on first deployment.
-
-### Manual Deployment
+Use the production workflow on main only for an authorized rollback. The frontend output directory is `dist`.
 
 ```bash
-./deploy-backend.sh production
-./deploy-frontend.sh staging  # or production
+./deploy-frontend.sh production
 ```
-
----
 
 ## Setup
 
@@ -43,7 +22,7 @@ GitHub → Settings → Secrets and variables → Actions:
 
 ### 2. Cloudflare Resources
 
-**Pages (auto-created):** `boing-finance-prod`, `boing-finance` (staging)  
+**Pages rollback project** `boing-finance-prod`
 **Workers:** `boing-api-prod` (the only deployed backend; the former `boing-api` and `boing-api-staging` Workers were deleted)  
 **R2:** Production uses `boing-storage`. Run `wrangler dev` with local storage emulation for development. The local bucket needs no Cloudflare provisioning.
 
@@ -52,7 +31,6 @@ GitHub → Settings → Secrets and variables → Actions:
 | Environment | Frontend | Backend |
 |-------------|----------|---------|
 | Production | https://boing.finance | https://api.boing.finance |
-| Staging (frontend only) | https://boing-finance.pages.dev | https://api.boing.finance (shared; there is no staging API Worker) |
 
 ---
 
