@@ -22,6 +22,8 @@ import {
 } from '@boing-network/boing-sdk';
 import { CUSTODY_APPROVAL, executeCustodySwap, loadCustodyPools, planCustodySwap } from '../src/services/nativeDexCustodySwap.js';
 
+import { isNativeBoingPool } from '../src/services/boingSwapQuote.js';
+
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d);
@@ -40,7 +42,8 @@ if (!senderHex) throw new Error('pass --sender 0x... (or BOING_SECRET_HEX)');
 const pools = await loadCustodyPools(client);
 console.log(`custody pools: ${pools.length}`);
 for (const p of pools) console.log(`  ${p.poolHex} ${p.tokenAHex.slice(0, 10)}/${p.tokenBHex.slice(0, 10)} reserves ${p.reserveA}:${p.reserveB}`);
-const pool = pools.find((p) => p.tokenAHex === tokenInHex.toLowerCase() || p.tokenBHex === tokenInHex.toLowerCase());
+const pool = pools.find((p) => !isNativeBoingPool(p) &&
+  (p.tokenAHex === tokenInHex.toLowerCase() || p.tokenBHex === tokenInHex.toLowerCase()));
 if (!pool) throw new Error('no custody pool for that token');
 
 const plan = await planCustodySwap(client, { poolHex: pool.poolHex, tokenInHex, amountIn, slippagePercent: 0.5, senderHex });

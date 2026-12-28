@@ -7,7 +7,6 @@ import { Link } from 'react-router-dom';
 
 const EXPRESS = 'https://boing.express';
 const OBSERVER = 'https://boing.observer';
-const NETWORK = 'https://boing.network';
 
 const linkCls = 'text-cyan-400 underline hover:text-cyan-300';
 
@@ -94,12 +93,12 @@ function Overview() {
         <li>
           <B>Track:</B> <To to="/portfolio">Portfolio</To> shows your BOING, token balances and liquidity positions valued
           in BOING from the pools. <To to="/staking">Staking</To> shows network stake TVL and your bonded BOING.
-          <To to="/vesting">Vesting</To> shows vested BOING sent to you (such as quest rewards), when each step unlocks,
+          <To to="/vesting">Vesting</To> shows vested BOING sent to you, when each step unlocks,
           and lets you claim what has unlocked.
         </li>
         <li>
-          <B>Move funds:</B> <To to="/bridge">Bridge</To> moves tokens between other chains through LI.FI today. A native
-          Boing ↔ Base bridge is planned.
+          <B>Move funds:</B> <To to="/bridge">Bridge</To> moves tokens between other chains through LI.FI today. The separate
+          Boing ↔ Base panel shows native testnet bridge status.
         </li>
       </UL>
       <P>
@@ -117,7 +116,7 @@ function GettingStarted() {
         <li>
           Press <B>Connect Wallet</B> and choose <B>Boing Express</B>.
         </li>
-        <li>Get test tokens from the faucet on <Ext href={NETWORK}>boing.network</Ext> if you need some.</li>
+        <li>The <Ext href="https://boing.network/faucet/">public faucet</Ext> provides 20 testnet BOING per address every 24 hours, with up to three regular claims per IP in that period. Mainnet beta is postponed.</li>
         <li>Open Swap, Pools, Create pool, Create Token, Portfolio, Staking or Bridge from the header.</li>
       </OL>
       <H3>Boing Express</H3>
@@ -175,7 +174,7 @@ function Networks() {
       <P>
         Trading on boing.finance happens on Boing&apos;s own chain (testnet, chain id 6913). The native coin <B>BOING</B>{' '}
         has 18 decimals; the test tokens (USDC, tBOING and most deployed tokens) use <B>whole units</B> (no decimals). You
-        sign with Boing Express. Test tokens come from the faucet on <Ext href={NETWORK}>boing.network</Ext>.
+        sign with Boing Express. The faucet supplies native testnet BOING. Other tokens depend on issuers or available pools.
       </P>
       <H3>Other chains</H3>
       <P>
@@ -329,8 +328,7 @@ function Bridge() {
   return (
     <>
       <P>
-        <To to="/bridge">Bridge</To> moves tokens between every network LI.FI supports: Ethereum, Base, Arbitrum and the
-        other EVM chains, plus Solana, Bitcoin, Sui and Tron (about 70 in total). Pick the networks, search any LI.FI token
+        <To to="/bridge">Bridge</To> offers LI.FI routes for supported EVM and Solana wallets. External transfers can involve real funds. Pick the networks, search for a token
         by name, symbol or address, enter the amount, review the route, then confirm in your wallet.
       </P>
       <UL>
@@ -353,10 +351,9 @@ function Bridge() {
         </li>
         <li>Boing L1 isn&apos;t a LI.FI network; move BOING with Boing Express.</li>
       </UL>
-      <H3>Coming: native Boing ↔ Base bridge</H3>
+      <H3>Native Boing ↔ Base bridge</H3>
       <P>
-        A native bridge between Boing and Base is planned. Boing validators will sign each transfer, and a transfer
-        completes once two thirds of them agree. Until it launches, use Boing Express to move BOING on Boing.
+        The native bridge protocol is active on testnet from block 300,000. Check the separate Boing ↔ Base panel for current service status. Protocol activation does not guarantee that a route is available.
       </P>
     </>
   );
@@ -496,7 +493,7 @@ function Faq() {
     ['I am on a phone. Can I use Boing?', 'Yes. Without the extension, the app opens the boing.express web wallet for each approval. Allow pop-ups for boing.finance.'],
     ['Does a failed Boing transaction cost anything?', 'Yes, a small fee (1 BOING today). The app simulates transactions first to avoid failures.'],
     ['Where do I get .boing names?', 'In Boing Express. boing.finance shows addresses for now.'],
-    ['Can I bridge BOING to Base?', 'Not yet. A native Boing ↔ Base bridge, signed by Boing validators with a two-thirds threshold, is planned.'],
+    ['Can I bridge BOING to Base?', 'Check the native testnet panel on Bridge for current availability. LI.FI routes exclude BOING.'],
     ['Where can I see my Boing transactions?', 'On boing.observer. After a swap, the card links straight to the transaction.'],
   ];
   return (

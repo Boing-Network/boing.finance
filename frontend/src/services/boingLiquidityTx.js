@@ -1,3 +1,25 @@
+import {
+  boingContractCallToExpressTx,
+  boingPoolBytecodeHex,
+  boingTxToExpressRequest,
+  buildBatchTransaction,
+  buildBoingPoolCallTransaction,
+  buildBoingTokenApproveTransaction,
+  buildCreateAndSeedBatchTransaction,
+  buildCreatePoolV2BatchTransaction,
+  encodeBoingPoolV8AddLiquidityCalldata,
+  encodeBoingPoolV8RemoveLiquidityCalldata,
+  encodeNativeAmmSetTokensCalldata,
+  encodeNativeDexRegisterPairCalldata,
+  encodeReferenceApproveCalldata,
+  encodeWboingDepositCalldata,
+  encodeWboingWithdrawAllCalldata,
+  hexToBytes,
+} from '@boing-network/boing-sdk';
+import { getBoingTokenAllowanceAuto } from './boingTokenBalanceAuto.js';
+import { WBOING_HEX, isNativeBoingId } from './boingSwapQuote.js';
+import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
+import { assertBetaAddLiquidityAllowed } from './mainnetBetaRails.js';
 /**
  * Add / remove liquidity on custody (v8/v9) pools, signed through an injected `signSimulateSubmit`
  * (Boing Express in the app, a key in scripts). Only imports `boing-sdk`, so it also runs in Node.
@@ -207,28 +229,6 @@ export function buildNativeRemoveLiquidityRequest(p) {
 
 /** True when the pool pairs native BOING (either side is wBOING). */
 const isNativePair = (p) => isNativeBoingId(p.tokenAHex) || isNativeBoingId(p.tokenBHex);
-import {
-  boingContractCallToExpressTx,
-  boingPoolBytecodeHex,
-  boingTxToExpressRequest,
-  buildBatchTransaction,
-  buildBoingPoolCallTransaction,
-  buildBoingTokenApproveTransaction,
-  buildCreateAndSeedBatchTransaction,
-  buildCreatePoolV2BatchTransaction,
-  encodeBoingPoolV8AddLiquidityCalldata,
-  encodeBoingPoolV8RemoveLiquidityCalldata,
-  encodeNativeAmmSetTokensCalldata,
-  encodeNativeDexRegisterPairCalldata,
-  encodeReferenceApproveCalldata,
-  encodeWboingDepositCalldata,
-  encodeWboingWithdrawAllCalldata,
-  hexToBytes,
-} from '@boing-network/boing-sdk';
-import { getBoingTokenAllowanceAuto } from './boingTokenBalanceAuto.js';
-import { WBOING_HEX, isNativeBoingId } from './boingSwapQuote.js';
-import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
-import { assertBetaAddLiquidityAllowed } from './mainnetBetaRails.js';
 
 /**
  * @param {import('@boing-network/boing-sdk').BoingClient} client

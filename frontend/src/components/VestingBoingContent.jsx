@@ -718,7 +718,7 @@ export default function VestingBoingContent() {
                 Connect to see your vesting
               </h2>
               <p className="text-sm" style={muted}>
-                Quest rewards and other vested BOING sent to your account show up here with their unlock dates.
+                Native BOING schedules for this account appear here with their unlock dates.
               </p>
               <button
                 type="button"
@@ -783,7 +783,7 @@ export default function VestingBoingContent() {
                 <div className="rounded-xl border p-6 text-center" style={card} data-testid="vesting-empty">
                   <p style={strong}>No vested BOING for this account yet.</p>
                   <p className="text-sm mt-1" style={muted}>
-                    Quest rewards are paid after mainnet launch, partly vested. They will show up here.
+                    Quest rewards are still a proposal. No payout or launch date is guaranteed.
                   </p>
                 </div>
               ) : (

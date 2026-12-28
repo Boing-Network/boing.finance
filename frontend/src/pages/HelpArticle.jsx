@@ -8,576 +8,99 @@ const HelpArticle = () => {
   // Define all help articles with factual content
   const articles = {
     'connect-wallet': {
-      title: 'How to Connect Your Wallet',
-      category: 'Getting Started',
+      title: 'Connect your wallet',
+      category: 'Getting started',
       content: `
-        <h2>Connecting Your Wallet to boing.finance</h2>
-        <p>boing.finance supports multiple wallet types for seamless DeFi interactions across EVM networks, Solana, and Boing Network L1.</p>
-        
-        <h3>Supported Wallets</h3>
-        <ul>
-          <li><strong>MetaMask</strong> - Most popular browser wallet</li>
-          <li><strong>WalletConnect</strong> - Connect mobile wallets</li>
-          <li><strong>Trust Wallet</strong> - Mobile-first wallet</li>
-          <li><strong>Coinbase Wallet</strong> - Coinbase's official wallet</li>
-        </ul>
-        
-        <h3>Step-by-Step Connection</h3>
-        <ol>
-          <li>Click the "Connect Wallet" button in the top-right corner</li>
-          <li>Select your preferred wallet from the list</li>
-          <li>Approve the connection in your wallet popup</li>
-          <li>Choose your desired network (EVM or Solana)</li>
-        </ol>
-        
-        <h3>Network Support</h3>
-        <p>boing.finance supports EVM chains and Solana. Use the network selector to pick your chain.</p>
-        
-        <h3>Troubleshooting</h3>
-        <p><strong>If connection fails:</strong></p>
-        <ul>
-          <li>Ensure your wallet is unlocked</li>
-          <li>Check that you're on a supported network</li>
-          <li>Try refreshing the page and reconnecting</li>
-          <li>Clear browser cache if issues persist</li>
-        </ul>
-        
-        <p><em>Note: As a solo-founder project, we provide direct email support at support@boing.finance if you encounter any issues.</em></p>
+        <p>Open Boing Express on the public testnet (chain ID 6913). In Finance choose Connect wallet and select Boing Express. Check the site and account in the wallet before approving access.</p>
+        <p>Connecting shares your public address. Review each transaction separately. Never paste a recovery phrase or private key into Finance. EVM and Solana wallets are for LI.FI routes on Bridge.</p>
       `
     },
     'first-swap': {
-      title: 'Making Your First Swap',
-      category: 'Getting Started',
+      title: 'Make your first swap',
+      category: 'Getting started',
       content: `
-        <h2>Making Your First Token Swap</h2>
-        <p>Learn how to execute your first token swap on boing.finance's cross-chain DEX platform.</p>
-        
-        <h3>Prerequisites</h3>
-        <ul>
-          <li>Connected wallet with sufficient balance</li>
-          <li>ETH or native tokens for gas fees</li>
-          <li>Tokens you want to swap</li>
-        </ul>
-        
-        <h3>Step-by-Step Swap Process</h3>
-        <ol>
-          <li><strong>Navigate to Swap:</strong> Click "Swap" in the main navigation</li>
-          <li><strong>Select Tokens:</strong> Choose the token you want to swap from and to</li>
-          <li><strong>Enter Amount:</strong> Input the amount you want to swap</li>
-          <li><strong>Review Details:</strong> Check the estimated output and price impact</li>
-          <li><strong>Approve Token:</strong> If first time, approve the token for trading</li>
-          <li><strong>Execute Swap:</strong> Click "Swap" and confirm in your wallet</li>
-        </ol>
-        
-        <h3>Understanding Swap Details</h3>
-        <ul>
-          <li><strong>Price Impact:</strong> How your trade affects the token price</li>
-          <li><strong>Slippage Tolerance:</strong> Maximum acceptable price movement</li>
-          <li><strong>Minimum Received:</strong> Guaranteed minimum tokens you'll receive</li>
-        </ul>
-        
-        <h3>Gas Fees</h3>
-        <p>Gas fees vary by chain: mainnet EVM is higher; L2s and Solana are typically lower.</p>
-        
-        <h3>Best Practices</h3>
-        <ul>
-          <li>Start with small amounts to test the platform</li>
-          <li>Check price impact for large trades</li>
-          <li>Set appropriate slippage tolerance</li>
-          <li>Ensure sufficient gas for the transaction</li>
-        </ul>
+        <p>Connect Boing Express and request test BOING from the <a href="https://boing.network/faucet/">public faucet</a>. Testnet balances have no monetary value and may reset. Mainnet beta is postponed.</p>
+        <p>On Swap pick a pair with an existing pool. Enter a small amount and leave BOING for fees. Review the minimum received, price impact and fees before signing. If prompted, check the token approval separately. Follow the transaction link to Boing Observer.</p>
       `
     },
     'network-switching': {
-      title: 'Switching Between Networks',
-      category: 'Getting Started',
+      title: 'Choose the right network',
+      category: 'Getting started',
       content: `
-        <h2>Switching Between Blockchain Networks</h2>
-        <p>boing.finance supports EVM chains and Solana. Learn how to switch between them.</p>
-        
-        <h3>Supported Networks</h3>
-        <p>boing.finance supports EVM chains (mainnets and testnets) and Solana. Use the network selector to switch.</p>
-        
-        <h3>How to Switch Networks</h3>
-        <ol>
-          <li>Click the network selector in the top navigation</li>
-          <li>Choose your desired network from the dropdown</li>
-          <li>Approve the network switch in your wallet</li>
-          <li>Wait for the network change to complete</li>
-        </ol>
-        
-        <h3>Network-Specific Considerations</h3>
-        <ul>
-          <li><strong>Ethereum:</strong> Higher gas fees, most liquidity</li>
-          <li><strong>Polygon:</strong> Low fees, fast transactions</li>
-          <li><strong>Arbitrum/Optimism:</strong> Reduced fees, Ethereum security</li>
-          <li><strong>Base:</strong> Coinbase integration, low fees</li>
-          <li><strong>BNB Chain:</strong> Fast and cheap transactions</li>
-        </ul>
-        
-        <h3>Cross-Chain Operations</h3>
-        <p>boing.finance's bridge feature allows you to move tokens between networks:</p>
-        <ul>
-          <li>Access the Bridge from the main navigation</li>
-          <li>Select source and destination networks</li>
-          <li>Choose tokens to bridge</li>
-          <li>Follow the bridging process</li>
-        </ul>
-        
-        <h3>Troubleshooting Network Issues</h3>
-        <ul>
-          <li>Ensure your wallet supports the target network</li>
-          <li>Add the network manually if not auto-detected</li>
-          <li>Check your wallet's network settings</li>
-          <li>Refresh the page after network changes</li>
-        </ul>
+        <p>Swap and Pools use Boing public testnet (6913). Check the account and chain in Boing Express. Changing a network in another wallet does not transfer funds.</p>
+        <p>For an external route open Bridge and choose Other chains (LI.FI). Check both networks and the receiving address. These routes can involve real funds.</p>
       `
     },
     'swap-tokens': {
-      title: 'How to Swap Tokens',
+      title: 'Swap tokens',
       category: 'Trading',
       content: `
-        <h2>Token Swapping Guide</h2>
-        <p>Complete guide to swapping tokens on boing.finance's cross-chain DEX platform.</p>
-        
-        <h3>Swap Interface Overview</h3>
-        <p>The swap interface provides:</p>
-        <ul>
-          <li>Token selection dropdowns</li>
-          <li>Amount input fields</li>
-          <li>Real-time price information</li>
-          <li>Slippage and deadline settings</li>
-          <li>Price impact warnings</li>
-        </ul>
-        
-        <h3>Advanced Swap Features</h3>
-        <ul>
-          <li><strong>Multi-Route Optimization:</strong> Finds best swap paths</li>
-          <li><strong>Slippage Protection:</strong> Set maximum acceptable price movement</li>
-          <li><strong>Deadline Setting:</strong> Transaction expiration time</li>
-          <li><strong>Price Impact Warning:</strong> Alerts for large trades</li>
-        </ul>
-        
-        <h3>Swap Settings</h3>
-        <p>Customize your swap experience:</p>
-        <ul>
-          <li><strong>Default Slippage:</strong> 0.5% for stablecoins, 1% for others</li>
-          <li><strong>Transaction Deadline:</strong> 20 minutes default</li>
-          <li><strong>Auto Router:</strong> Automatically finds best routes</li>
-        </ul>
-        
-        <h3>Understanding Fees</h3>
-        <ul>
-          <li><strong>Trading Fees:</strong> 0.3% per swap (0.25% to liquidity providers, 0.05% to protocol)</li>
-          <li><strong>Gas Fees:</strong> Network-specific transaction costs</li>
-          <li><strong>Price Impact:</strong> Market impact of your trade size</li>
-        </ul>
-        
-        <h3>Best Practices for Trading</h3>
-        <ul>
-          <li>Check liquidity before large trades</li>
-          <li>Use appropriate slippage tolerance</li>
-          <li>Monitor price impact for large swaps</li>
-          <li>Consider gas fees when choosing networks</li>
-        </ul>
+        <p>Choose the assets on Swap and verify token addresses. Native BOING has 18 decimals. Many test tokens use whole units, so small orders may round down. A missing pool means there is no direct trade for the pair.</p>
+        <p>Review the quoted fee, price impact and minimum output. Slippage tolerance sets how much the quote may change. If the trade needs a token approval, verify its amount and recipient before signing. Check the swap result in Observer.</p>
       `
     },
     'liquidity-pools': {
-      title: 'Adding and Removing Liquidity',
+      title: 'Add or remove liquidity',
       category: 'Trading',
       content: `
-        <h2>Liquidity Pool Management</h2>
-        <p>Learn how to provide liquidity to pools and earn trading fees on boing.finance.</p>
-        
-        <h3>What are Liquidity Pools?</h3>
-        <p>Liquidity pools are collections of tokens that enable automated trading. By providing liquidity, you earn a portion of trading fees.</p>
-        
-        <h3>Adding Liquidity</h3>
-        <ol>
-          <li>Navigate to the "Liquidity" section</li>
-          <li>Select "Add Liquidity"</li>
-          <li>Choose the token pair you want to provide</li>
-          <li>Enter the amounts for each token</li>
-          <li>Review the pool share you'll receive</li>
-          <li>Approve token transfers and add liquidity</li>
-        </ol>
-        
-        <h3>Understanding Pool Shares</h3>
-        <ul>
-          <li><strong>LP Tokens:</strong> Represent your share of the pool</li>
-          <li><strong>Fee Earnings:</strong> Proportional to your pool share</li>
-          <li><strong>Impermanent Loss:</strong> Risk of price divergence</li>
-        </ul>
-        
-        <h3>Removing Liquidity</h3>
-        <ol>
-          <li>Go to "Liquidity" section</li>
-          <li>Find your position in the list</li>
-          <li>Click "Remove" on your position</li>
-          <li>Choose removal percentage</li>
-          <li>Confirm the transaction</li>
-        </ol>
-        
-        <h3>Risks and Considerations</h3>
-        <ul>
-          <li><strong>Impermanent Loss:</strong> Risk when token prices diverge</li>
-          <li><strong>Smart Contract Risk:</strong> Potential for bugs or exploits</li>
-          <li><strong>Market Risk:</strong> Token prices can decrease</li>
-        </ul>
-        
-        <h3>Fees and Rewards</h3>
-        <p>Liquidity providers earn:</p>
-        <ul>
-          <li>0.25% of all trading fees in the pool</li>
-          <li>Proportional to their share of total liquidity</li>
-          <li>Automatically added to the pool</li>
-        </ul>
+        <p>Connect Boing Express, open Pools and select the pair. Check both asset addresses, the reserves and the required amounts. For a new pair use Create pool and review the starting ratio carefully.</p>
+        <p>Review the pool share and minimum amounts, then sign any required approvals and the liquidity transaction. To exit, choose your position and the share to remove. The ratio of assets you receive can differ from your deposit.</p>
       `
     },
     'price-impact': {
-      title: 'Understanding Price Impact',
+      title: 'Price impact',
       category: 'Trading',
       content: `
-        <h2>Price Impact in Trading</h2>
-        <p>Learn about price impact and how it affects your trades on boing.finance.</p>
-        
-        <h3>What is Price Impact?</h3>
-        <p>Price impact is the difference between the current market price and the price you'll receive for your trade, caused by your trade size relative to available liquidity.</p>
-        
-        <h3>How Price Impact is Calculated</h3>
-        <ul>
-          <li>Based on available liquidity in the pool</li>
-          <li>Larger trades have higher price impact</li>
-          <li>Smaller pools are more susceptible to impact</li>
-        </ul>
-        
-        <h3>Price Impact Levels</h3>
-        <ul>
-          <li><strong>0-0.5%:</strong> Low impact, minimal price movement</li>
-          <li><strong>0.5-2%:</strong> Moderate impact, acceptable for most trades</li>
-          <li><strong>2-5%:</strong> High impact, consider splitting the trade</li>
-          <li><strong>5%+:</strong> Very high impact, significant price movement</li>
-        </ul>
-        
-        <h3>Minimizing Price Impact</h3>
-        <ul>
-          <li>Split large trades into smaller chunks</li>
-          <li>Use pools with higher liquidity</li>
-          <li>Trade during high-volume periods</li>
-          <li>Consider alternative trading pairs</li>
-        </ul>
-        
-        <h3>Price Impact vs Slippage</h3>
-        <ul>
-          <li><strong>Price Impact:</strong> Actual price change from your trade</li>
-          <li><strong>Slippage Tolerance:</strong> Maximum acceptable price movement</li>
-          <li>Price impact should be less than your slippage tolerance</li>
-        </ul>
-        
-        <h3>Best Practices</h3>
-        <ul>
-          <li>Always check price impact before trading</li>
-          <li>Set appropriate slippage tolerance</li>
-          <li>Consider the liquidity depth of the pool</li>
-          <li>Monitor market conditions before large trades</li>
-        </ul>
+        <p>Price impact is the change caused by your own trade against the pool reserves. Larger trades relative to reserves generally move the price further. Whole-unit rounding can also reduce the amount received.</p>
+        <p>Compare a smaller quote and check minimum received. Raising slippage tolerance permits a worse execution price and does not add liquidity.</p>
       `
     },
     'bridge-tokens': {
-      title: 'How to Bridge Tokens',
-      category: 'Cross-Chain Bridge',
+      title: 'How to bridge',
+      category: 'Bridge',
       content: `
-        <h2>Cross-Chain Token Bridging</h2>
-        <p>Learn how to transfer tokens between networks using boing.finance's LI.FI-powered Bridge. This is not a proprietary Boing custody bridge.</p>
-        
-        <h3>What is Token Bridging?</h3>
-        <p>Token bridging moves assets from one blockchain to another via third-party routes selected by LI.FI. Boing does not hold destination inventory.</p>
-        
-        <h3>Supported Networks</h3>
-        <p>Every network LI.FI supports is listed (about 70): EVM chains such as Ethereum, Base, Arbitrum, Optimism, Polygon and BSC, plus Solana, Bitcoin, Sui and Tron. You can send from EVM networks and Solana; Bitcoin, Sui and Tron can receive. Boing L1 is not a LI.FI network.</p>
-        
-        <h3>How to Bridge Tokens</h3>
-        <ol>
-          <li>Open Bridge in the main navigation</li>
-          <li>Select the source and destination networks</li>
-          <li>Choose tokens and enter an amount</li>
-          <li>Review the LI.FI quote (includes a 0.5% platform fee plus gas/bridge fees)</li>
-          <li>Connect a wallet (EVM or Solana), switch to the source chain if asked, approve the token if asked, and sign</li>
-          <li>Watch the status under Recent bridges until the tokens arrive</li>
-        </ol>
-        
-        <h3>Fees and timeframes</h3>
-        <ul>
-          <li><strong>Platform fee:</strong> 0.5% taken from the sending token via LI.FI integrator fee</li>
-          <li><strong>Other fees:</strong> source gas plus any bridge/DEX fees in the quote</li>
-          <li><strong>Time:</strong> whatever the quote reports (minutes is typical; some L2 exits are slower)</li>
-        </ul>
-        
-        <h3>Security Considerations</h3>
-        <ul>
-          <li>Always verify bridge contracts before use</li>
-          <li>Start with small amounts to test</li>
-          <li>Ensure you have gas tokens on both networks</li>
-          <li>Keep transaction hashes for reference</li>
-        </ul>
-        
-        <h3>Troubleshooting Bridge Issues</h3>
-        <ul>
-          <li>Check network connectivity</li>
-          <li>Verify sufficient gas for transactions</li>
-          <li>Contact support if transactions are stuck</li>
-          <li>Use transaction explorers to track progress</li>
-        </ul>
+        <p>For Other chains (LI.FI), choose a source and destination, connect the appropriate EVM or Solana wallet and verify the receiving address. Review the full quote before signing. External chains can use real assets.</p>
+        <p>BOING is outside LI.FI routes. The separate Boing ↔ Base panel reports native testnet bridge status. Protocol activation alone does not guarantee an available transfer route.</p>
       `
     },
     'bridge-fees': {
-      title: 'Bridge Fees and Timeframes',
-      category: 'Cross-Chain Bridge',
+      title: 'Bridge fees and timing',
+      category: 'Bridge',
       content: `
-        <h2>Bridge Fees and Processing Times</h2>
-        <p>Understanding costs and time for aggregator-powered transfers on boing.finance.</p>
-        
-        <h3>Bridge Fee Structure</h3>
-        <ul>
-          <li><strong>Platform fee:</strong> 0.5% of the sending amount (LI.FI integrator fee for <code>boing.finance</code>)</li>
-          <li><strong>Network gas:</strong> paid by you on the source chain</li>
-          <li><strong>Route fees:</strong> whatever the selected bridge or DEX charges (shown in the quote)</li>
-        </ul>
-        
-        <h3>Processing Timeframes</h3>
-        <p>Times come from the live LI.FI quote, not a Boing relayer. Some canonical L2 exits can take much longer than L2 deposits.</p>
-        
-        <h3>Fee Breakdown</h3>
-        <p>You are not paying Boing for destination inventory. Fees are: platform 0.5% + gas + third-party route fees.</p>
+        <p>Read the current LI.FI quote for the platform fee, route costs and expected amount received. Keep enough native currency on the sending network for gas.</p>
+        <p>Completion depends on the networks and provider. Check the transfer status and source transaction before retrying a delayed route.</p>
       `
     },
     'bridge-security': {
-      title: 'Bridge Security',
-      category: 'Cross-Chain Bridge',
+      title: 'Bridge safety',
+      category: 'Bridge',
       content: `
-        <h2>Cross-Chain Bridge Security</h2>
-        <p>Understanding security for aggregator-powered bridging — not a Boing validator set.</p>
-        
-        <h3>Security Architecture</h3>
-        <p>The live Bridge UI sends you through LI.FI. Security is that of LI.FI plus the underlying route (Across, Stargate, canonical bridges, DEXs, etc.).</p>
-        
-        <h3>What Boing does not do</h3>
-        <ul>
-          <li>Boing does not custody locked tokens for this MVP</li>
-          <li>There is no in-app Boing relayer or validator network</li>
-          <li>Native <code>CrossChainBridge.sol</code> is not the execution path</li>
-        </ul>
-        
-        <h3>User Security Best Practices</h3>
-        <ul>
-          <li><strong>Verify URLs:</strong> use official boing.finance links</li>
-          <li><strong>Read the quote:</strong> venue, output amount, and fees before signing</li>
-          <li><strong>Start small:</strong> test with a small amount first</li>
-          <li><strong>Keep records:</strong> save the source transaction hash</li>
-        </ul>
-        
-        <h3>Risk Factors</h3>
-        <ul>
-          <li>Smart-contract and bridge risk on the selected route</li>
-          <li>Quote expiry / slippage if you wait too long to sign</li>
-          <li>Wrong destination token or chain if the picker is mis-set</li>
-        </ul>
+        <p>Review destination address, token contract, provider and minimum output. Cross-chain routes depend on third parties and can fail or be delayed. Never sign an unexpected approval.</p>
+        <p>Boing testnet tokens have no monetary value. A route on another network can move real funds. Do not send funds directly to a bridge contract based on a status message.</p>
       `
     },
     'failed-transactions': {
-      title: 'Failed Transactions',
+      title: 'Failed transactions',
       category: 'Troubleshooting',
       content: `
-        <h2>Dealing with Failed Transactions</h2>
-        <p>Common causes of failed transactions and how to resolve them on boing.finance.</p>
-        
-        <h3>Common Causes of Failed Transactions</h3>
-        <ul>
-          <li><strong>Insufficient gas:</strong> Not enough gas to complete the transaction</li>
-          <li><strong>Slippage exceeded:</strong> Price moved beyond your tolerance</li>
-          <li><strong>Insufficient balance:</strong> Not enough tokens for the transaction</li>
-          <li><strong>Network congestion:</strong> High network usage causing delays</li>
-          <li><strong>Smart contract errors:</strong> Issues with the underlying contracts</li>
-        </ul>
-        
-        <h3>Gas-Related Failures</h3>
-        <p><strong>Solution:</strong></p>
-        <ul>
-          <li>Increase gas limit in your wallet settings</li>
-          <li>Use higher gas price during congestion</li>
-          <li>Try the transaction during off-peak hours</li>
-        </ul>
-        
-        <h3>Slippage-Related Failures</h3>
-        <p><strong>Solution:</strong></p>
-        <ul>
-          <li>Increase slippage tolerance</li>
-          <li>Split large trades into smaller chunks</li>
-          <li>Trade during higher liquidity periods</li>
-        </ul>
-        
-        <h3>Balance-Related Failures</h3>
-        <p><strong>Solution:</strong></p>
-        <ul>
-          <li>Ensure sufficient token balance</li>
-          <li>Account for gas fees in ETH/native tokens</li>
-          <li>Check for pending transactions</li>
-        </ul>
-        
-        <h3>Network-Related Failures</h3>
-        <p><strong>Solution:</strong></p>
-        <ul>
-          <li>Wait for network congestion to subside</li>
-          <li>Try switching to a different network</li>
-          <li>Use Layer 2 solutions for lower fees</li>
-        </ul>
-        
-        <h3>Preventing Failed Transactions</h3>
-        <ul>
-          <li>Always check gas estimates before confirming</li>
-          <li>Set appropriate slippage tolerance</li>
-          <li>Monitor network conditions</li>
-          <li>Keep sufficient balance for gas fees</li>
-        </ul>
-        
-        <h3>Getting Help</h3>
-        <p>If transactions continue to fail:</p>
-        <ul>
-          <li>Contact support at support@boing.finance</li>
-          <li>Provide transaction hash and error details</li>
-          <li>Include your wallet address and network</li>
-        </ul>
+        <p>Check the hash in <a href="https://boing.observer/">Boing Observer</a>. Pending and failed are different states. A quiet testnet may have gaps between blocks. If you see a pending transaction, check again before resubmitting.</p>
+        <p>Check your balance for fees, the active account and network, token approvals and quote expiry. Refresh the quote if the pool changed. For an external bridge transfer use the route tracker.</p>
       `
     },
     'high-gas-fees': {
-      title: 'High Gas Fees',
+      title: 'Understand network fees',
       category: 'Troubleshooting',
       content: `
-        <h2>Managing High Gas Fees</h2>
-        <p>Strategies to reduce and manage gas fees when using boing.finance.</p>
-        
-        <h3>Understanding Gas Fees</h3>
-        <p>Gas fees are the cost of executing transactions on blockchain networks. They vary based on:</p>
-        <ul>
-          <li><strong>Network congestion:</strong> Higher usage = higher fees</li>
-          <li><strong>Transaction complexity:</strong> More operations = more gas</li>
-          <li><strong>Gas price settings:</strong> Speed vs cost trade-off</li>
-        </ul>
-        
-        <h3>Gas Fee Optimization Strategies</h3>
-        <ul>
-          <li><strong>Use Layer 2 networks:</strong> Polygon, Arbitrum, Optimism have lower fees</li>
-          <li><strong>Time your transactions:</strong> Trade during off-peak hours</li>
-          <li><strong>Batch operations:</strong> Combine multiple actions into one transaction</li>
-          <li><strong>Choose optimal gas settings:</strong> Balance speed and cost</li>
-        </ul>
-        
-        <h3>Network-Specific Gas Strategies</h3>
-        <ul>
-          <li><strong>Ethereum:</strong> Use "slow" or "standard" gas settings</li>
-          <li><strong>Polygon:</strong> Very low fees, use for frequent trading</li>
-          <li><strong>Arbitrum:</strong> Low fees with Ethereum security</li>
-          <li><strong>Optimism:</strong> Reduced fees, good for DeFi activities</li>
-        </ul>
-        
-        <h3>Gas Price Monitoring</h3>
-        <ul>
-          <li>Check gas tracker websites before trading</li>
-          <li>Use wallet gas estimation features</li>
-          <li>Monitor network congestion levels</li>
-          <li>Set gas price alerts</li>
-        </ul>
-        
-        <h3>Alternative Approaches</h3>
-        <ul>
-          <li><strong>Limit orders:</strong> Set trades to execute at specific prices</li>
-          <li><strong>Batch trading:</strong> Execute multiple trades together</li>
-          <li><strong>Layer 2 focus:</strong> Conduct most activities on L2 networks</li>
-        </ul>
-        
-        <h3>When to Pay Higher Gas</h3>
-        <ul>
-          <li>Time-sensitive arbitrage opportunities</li>
-          <li>Large trades where slippage matters more</li>
-          <li>Emergency transactions</li>
-          <li>High-value DeFi operations</li>
-        </ul>
-        
-        <h3>Tools and Resources</h3>
-        <ul>
-          <li>Gas tracker websites (GasNow, ETH Gas Station)</li>
-          <li>Wallet gas optimization features</li>
-          <li>Network-specific gas calculators</li>
-          <li>Transaction fee estimators</li>
-        </ul>
+        <p>Review the network fee and any optional priority tip in Boing Express. Keep BOING available for both approval and swap transactions. A pool fee and price impact are separate from gas.</p>
+        <p>On Bridge, external gas costs depend on the source chain. Check the current quote and wallet estimate before signing.</p>
       `
     },
     'token-not-found': {
-      title: 'Token Not Found',
+      title: 'Find a token',
       category: 'Troubleshooting',
       content: `
-        <h2>Token Not Showing Up</h2>
-        <p>What to do when a token doesn't appear in the boing.finance interface.</p>
-        
-        <h3>Common Reasons Tokens Don't Appear</h3>
-        <ul>
-          <li><strong>New token:</strong> Recently launched tokens may not be indexed yet</li>
-          <li><strong>Wrong network:</strong> Token exists on a different network</li>
-          <li><strong>Low liquidity:</strong> Insufficient trading activity</li>
-          <li><strong>Custom token:</strong> Requires manual addition</li>
-          <li><strong>Contract issues:</strong> Token contract problems</li>
-        </ul>
-        
-        <h3>Adding Custom Tokens</h3>
-        <ol>
-          <li>Click on the token selection dropdown</li>
-          <li>Look for "Add Custom Token" option</li>
-          <li>Enter the token contract address</li>
-          <li>Verify token symbol, name, and decimals</li>
-          <li>Confirm the token addition</li>
-        </ol>
-        
-        <h3>Finding Token Contract Addresses</h3>
-        <ul>
-          <li>Check the token's official website</li>
-          <li>Use blockchain explorers (Etherscan, etc.)</li>
-          <li>Verify through official social media channels</li>
-          <li>Cross-reference multiple sources</li>
-        </ul>
-        
-        <h3>Network-Specific Considerations</h3>
-        <ul>
-          <li><strong>Ethereum:</strong> Most tokens available</li>
-          <li><strong>Polygon:</strong> Many Ethereum tokens bridged</li>
-          <li><strong>Arbitrum:</strong> Growing token ecosystem</li>
-          <li><strong>BSC:</strong> Different token standard (BEP-20)</li>
-        </ul>
-        
-        <h3>Verifying Token Authenticity</h3>
-        <ul>
-          <li>Check token contract on blockchain explorer</li>
-          <li>Verify token supply and decimals</li>
-          <li>Confirm token is not a honeypot</li>
-          <li>Check for verified contract status</li>
-        </ul>
-        
-        <h3>Getting Help</h3>
-        <p>If you can't find or add a token:</p>
-        <ul>
-          <li>Contact support at support@boing.finance</li>
-          <li>Provide token contract address and network</li>
-          <li>Include any error messages received</li>
-          <li>Share token details (name, symbol, decimals)</li>
-        </ul>
-        
-        <h3>Token Support Requests</h3>
-        <p>To request token addition to boing.finance:</p>
-        <ul>
-          <li>Email: support@boing.finance</li>
-          <li>Subject: "Token Addition Request"</li>
-          <li>Include: Contract address, network, token details</li>
-          <li>Provide: Official website and documentation links</li>
-        </ul>
+        <p>Search Swap by name, symbol or the full token address. Verify its identity in Observer. Anyone can use a familiar name or symbol.</p>
+        <p>A token can exist without a pool. Check Pools for liquidity. Tokens on another network do not automatically appear on Boing.</p>
       `
     },
     'wallet-security': {
