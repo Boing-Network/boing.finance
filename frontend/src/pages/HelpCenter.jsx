@@ -16,19 +16,19 @@ const HelpCenter = () => {
         {
           id: 'connect-wallet',
           title: 'Connect your wallet',
-          content: 'Connect MetaMask, WalletConnect, or another supported wallet to boing.finance.',
-          tags: ['wallet', 'connection', 'metamask']
+          content: 'Connect Boing Express for native Boing swaps, liquidity and portfolio balances.',
+          tags: ['wallet', 'connection', 'boing express']
         },
         {
           id: 'first-swap',
           title: 'Make your first swap',
-          content: 'Pick two tokens, enter an amount, and confirm in your wallet.',
+          content: 'Start with a small public testnet trade.',
           tags: ['swap', 'trading', 'first-time']
         },
         {
           id: 'network-switching',
-          title: 'Switch networks',
-          content: 'Change networks from the header to move between EVM chains and Solana.',
+          title: 'Choose the right network',
+          content: 'Use Boing testnet for native trading and Bridge for other networks.',
           tags: ['network', 'switching', 'blockchain']
         }
       ]
@@ -40,20 +40,20 @@ const HelpCenter = () => {
       articles: [
         {
           id: 'swap-tokens',
-          title: 'How to swap',
-          content: 'Swap tokens, set slippage, and confirm the trade.',
+          title: 'Swap tokens',
+          content: 'Check the pool, amount and minimum received before signing.',
           tags: ['swap', 'tokens', 'slippage']
         },
         {
           id: 'liquidity-pools',
           title: 'Add or remove liquidity',
-          content: 'Add tokens to a pool to earn a share of trading fees, or remove them later.',
+          content: 'Manage your share of a native Boing pool.',
           tags: ['liquidity', 'pools', 'fees']
         },
         {
           id: 'price-impact',
           title: 'Price impact',
-          content: 'Large swaps can move the price. Check impact before you confirm.',
+          content: 'Compare the size of the order with available liquidity.',
           tags: ['price', 'impact', 'trading']
         }
       ]
@@ -66,19 +66,19 @@ const HelpCenter = () => {
         {
           id: 'bridge-tokens',
           title: 'How to bridge',
-          content: 'Move tokens between Ethereum, Base, Solana, Bitcoin and 60+ other LI.FI networks. A small platform fee applies.',
+          content: 'Check available routes, supported wallets and destination networks.',
           tags: ['bridge', 'cross-chain', 'transfer']
         },
         {
           id: 'bridge-fees',
-          title: 'Fees and timing',
-          content: 'Platform fee plus network gas and any bridge route fees. Arrival time depends on the route.',
+          title: 'Bridge fees and timing',
+          content: 'Review platform, route and network costs.',
           tags: ['fees', 'timeframes', 'gas']
         },
         {
           id: 'bridge-security',
           title: 'Bridge safety',
-          content: 'You send from your wallet through a third-party route. Boing does not hold bridge funds.',
+          content: 'Verify both networks and each approval.',
           tags: ['security', 'safety', 'best-practices']
         }
       ]
@@ -104,19 +104,19 @@ const HelpCenter = () => {
         {
           id: 'failed-transactions',
           title: 'Failed transactions',
-          content: 'Common reasons a transaction fails and what to try next.',
+          content: 'Look up the transaction before trying again.',
           tags: ['failed', 'transactions', 'errors']
         },
         {
           id: 'high-gas-fees',
-          title: 'High gas fees',
-          content: 'Ways to lower gas costs when the network is busy.',
+          title: 'Understand network fees',
+          content: 'Separate the network fee from trading costs.',
           tags: ['gas', 'fees', 'optimization']
         },
         {
           id: 'token-not-found',
-          title: 'Token not found',
-          content: 'What to do when a token does not show up in the app.',
+          title: 'Find a token',
+          content: 'Search by address and check for a pool.',
           tags: ['token', 'not-found', 'import']
         }
       ]

@@ -414,11 +414,11 @@ function BridgeInner() {
   return (
     <>
       <Helmet>
-        <title>Bridge | boing.finance — Cross-chain transfers on 70+ networks</title>
-        <meta name="description" content="Move tokens between Ethereum, Base, Arbitrum, Solana, Bitcoin and dozens more networks, routed by LI.FI. A small platform fee applies." />
+        <title>Bridge | boing.finance — Cross-chain routes and Boing testnet status</title>
+        <meta name="description" content="Explore LI.FI routes for supported EVM and Solana wallets and check native Boing testnet bridge status. A small platform fee applies." />
         <meta name="keywords" content="cross-chain bridge, token bridge, LI.FI, Solana bridge, boing finance" />
         <meta property="og:title" content="Bridge | boing.finance" />
-        <meta property="og:description" content="Move tokens between 70+ networks, routed by LI.FI." />
+        <meta property="og:description" content="Check native Boing testnet bridge status and explore LI.FI routes." />
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://boing.finance/bridge" />
       </Helmet>

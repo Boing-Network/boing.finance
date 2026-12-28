@@ -8,7 +8,7 @@ import { boingExpressContractCallSignSimulateSubmit } from '../services/boingExp
 import { formatTokenAmount, isNativeBoingId, NATIVE_FEE_RESERVE, parseTokenAmount, sanitizeAmountInput, toAmountInput } from '../services/boingSwapQuote';
 import { addLiquidityPreview, pairedAmount, removeLiquidityPreview, withSlippageFloor } from '../services/boingPoolsSimple';
 import { executeAddLiquidity, executeRemoveLiquidity } from '../services/boingLiquidityTx';
-import { getWindowBoingProvider } from '../utils/boingWalletDiscovery';
+import { getWindowBoingProvider, boingWalletMissingMessage } from '../utils/boingWalletDiscovery';
 import { formatBoingExpressRpcError } from '../utils/boingExpressRpcError';
 import { useWalletNativeValue } from '../hooks/useWalletNativeValue';
 import { NATIVE_VALUE_MIN_EXPRESS_VERSION } from '../services/boingWalletNativeValue';
