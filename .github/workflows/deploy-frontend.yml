@@ -19,16 +19,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Checkout boing.network (boing-sdk dependency)"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Boing-Network/boing.network
           path: boing.network
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'

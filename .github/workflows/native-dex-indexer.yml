@@ -30,14 +30,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: Boing-Network/boing.network
           path: boing.network
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
@@ -54,7 +54,7 @@ jobs:
       - name: Verify boing-sdk indexer dist
         run: test -f boing.network/boing-sdk/dist/nativeDexIndexerStats.js
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: indexer-state
         with:
           path: frontend/.native-dex-indexer-state.json
@@ -72,7 +72,7 @@ jobs:
           NATIVE_DEX_INDEXER_TOKEN_DIRECTORY_JSON: ${{ vars.NATIVE_DEX_INDEXER_TOKEN_DIRECTORY_JSON }}
         run: node scripts/run-with-env-file.mjs env/github-native-dex-indexer.env -- node scripts/native-dex-indexer-cli.mjs
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-dex-indexer-stats
           path: ${{ runner.temp }}/native-dex-indexer-stats.json
@@ -98,7 +98,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: native-dex-indexer-stats
           path: indexer-out
