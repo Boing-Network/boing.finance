@@ -21,11 +21,11 @@
     "better-sqlite3": "^9.2.2",
     "dotenv": "^17.0.0",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.13"
+    "hono": "^4.13.26"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
-    "wrangler": "^4.154.0"
+    "wrangler": "^4.171.0"
   },
   "engines": {
     "node": ">=20"
