@@ -105,7 +105,6 @@ async function seedPoolSequential({
   amountBBn,
   factory,
   custody,
-  getWalletProvider,
   warnings,
 }) {
   let setTokensTxHash = null;
@@ -484,7 +483,6 @@ export async function createBoingNativeConstantProductPool({
         amountBBn,
         factory,
         custody: true,
-        getWalletProvider,
         warnings,
       });
       return {
@@ -506,7 +504,6 @@ export async function createBoingNativeConstantProductPool({
     amountBBn,
     factory,
     custody: false,
-    getWalletProvider,
     warnings,
   });
   return {

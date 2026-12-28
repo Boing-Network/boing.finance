@@ -91,7 +91,7 @@ jobs:
 
       - name: Run ESLint
         working-directory: frontend
-        run: npm run lint || echo "⚠️ Linting issues found (non-blocking)"
+        run: npm run lint -- --max-warnings=0
 
   boing-rpc-smoke:
     name: Boing testnet RPC smoke

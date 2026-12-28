@@ -105,7 +105,7 @@ export default function NativeLiquidityPositionsPanel() {
     return () => {
       cancelled = true;
     };
-  }, [onBoing, isConnected, acct, shareTokensToFetch.join('|')]);
+  }, [onBoing, isConnected, acct, shareTokensToFetch]);
 
   useEffect(() => {
     if (!onBoing || poolRows.length === 0) {
