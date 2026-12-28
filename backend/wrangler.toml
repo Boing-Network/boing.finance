@@ -86,6 +86,11 @@ binding = "CACHE"
 id = "d6344f1c309148d0833d33e097db2e8f"
 preview_id = "a7b956a54b184e42a379f8801d558a7a"
 
+# Production bindings are not inherited. Match the deployed Finance API cache.
+[[env.production.kv_namespaces]]
+binding = "CACHE"
+id = "d6344f1c309148d0833d33e097db2e8f"
+
 # Workers AI binding (enable for AI DeFi Assistant)
 [ai]
 binding = "AI"

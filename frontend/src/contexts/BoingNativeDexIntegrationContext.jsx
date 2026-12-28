@@ -471,7 +471,7 @@ export function BoingNativeDexIntegrationProvider({ children }) {
       clearTimeout(tid);
       ac.abort();
     };
-  }, [watchChainId, tokenSetForOracle.join('|'), oracleConfig]);
+  }, [watchChainId, tokenSetForOracle, oracleConfig]);
 
   useEffect(() => {
     if (reserveSampleIntervalMs <= 0 || watchChainId !== BOING_NATIVE_L1_CHAIN_ID) return undefined;

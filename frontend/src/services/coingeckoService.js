@@ -47,6 +47,11 @@ function cacheSet(key, data) {
   memoryCache.set(key, { data, timestamp: Date.now() });
 }
 
+function finishJob() {
+  activeCount -= 1;
+  pumpQueue();
+}
+
 function pumpQueue() {
   while (activeCount < MAX_CONCURRENT && waitQueue.length) {
     const job = waitQueue.shift();
@@ -54,10 +59,7 @@ function pumpQueue() {
     job()
       .then((value) => job.resolve(value))
       .catch((err) => job.reject(err))
-      .finally(() => {
-        activeCount -= 1;
-        pumpQueue();
-      });
+      .finally(finishJob);
   }
 }
 

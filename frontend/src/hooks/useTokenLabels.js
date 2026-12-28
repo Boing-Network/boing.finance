@@ -17,7 +17,8 @@ export function useTokenLabels(ids) {
   );
   const [version, setVersion] = useState(0);
   const key = (ids || []).filter(Boolean).map((s) => String(s).toLowerCase()).sort().join(',');
-  const missing = useMemo(() => tokenIdsNeedingLookup(key ? key.split(',') : [], directory).join(','), [key, directory, version]);
+  // Lookup also reads the mutable metadata cache populated by the effect below.
+  const missing = tokenIdsNeedingLookup(key ? key.split(',') : [], directory).join(',');
 
   useEffect(() => {
     if (!missing) return undefined;
