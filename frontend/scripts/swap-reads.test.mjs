@@ -45,3 +45,13 @@ test('persistent throttling is bounded and unrelated failures fail immediately',
     assert.equal(n, count);
   }
 });
+
+test('supplemental discovery stays within 24 block reads by default and supports dedicated RPC overrides', async () => {
+  const { deployScanSpan } = await import('../src/services/deployScanSpan.mjs');
+  for (const raw of [undefined, '', ' ', 'invalid', '2048oops', '0', '-1']) {
+    assert.equal(deployScanSpan(raw), 24);
+  }
+  assert.equal(deployScanSpan('8'), 8);
+  assert.equal(deployScanSpan('2048'), 2048);
+  assert.equal(deployScanSpan('99999'), 50000);
+});

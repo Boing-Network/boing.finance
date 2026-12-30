@@ -7,6 +7,7 @@ import {
   extractUniversalContractDeploymentsFromBlock,
   fetchBlocksWithReceiptsForHeightRange,
 } from '@boing-network/boing-sdk';
+import { deployScanSpan } from './deployScanSpan.mjs';
 import { normalizeNativeVmTokenId32 } from './nativeVmTokenRegistry';
 
 /**
@@ -21,8 +22,7 @@ export function readFungibleDeployDiscoveryConfig() {
   const enabled =
     dis !== '0' && dis.toLowerCase() !== 'off' && dis.toLowerCase() !== 'false' && dis.toLowerCase() !== 'no';
   const rawSpan = (process.env.REACT_APP_BOING_NATIVE_FUNGIBLE_DEPLOY_SCAN_BLOCKS || '').trim();
-  const spanParsed = rawSpan === '' ? 2048 : parseInt(rawSpan, 10);
-  const span = Number.isFinite(spanParsed) ? Math.min(50_000, Math.max(1, spanParsed)) : 2048;
+  const span = deployScanSpan(rawSpan);
   const concRaw = (process.env.REACT_APP_BOING_NATIVE_FUNGIBLE_DEPLOY_SCAN_CONCURRENCY || '2').trim();
   const concParsed = parseInt(concRaw, 10);
   const maxConcurrent = Number.isFinite(concParsed) ? Math.min(8, Math.max(1, concParsed)) : 2;
