@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.mjs';
+import { readSwapBalance, readSwapReserves } from '../services/swapReads.mjs';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../contexts/WalletContext';
 import { useBoingNativeDexIntegration } from '../contexts/BoingNativeDexIntegrationContext';
@@ -56,7 +56,7 @@ function pickExpressProvider(getWalletProvider) {
   return getWindowBoingProvider();
 }
 
-function TokenSelect({ side, token, tokens, balances, onPick, disabled, otherToken }) {
+function TokenSelect({ side, token, tokens, balances, onBrowse, onPick, disabled, otherToken }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const ref = useRef(null);
@@ -83,7 +83,7 @@ function TokenSelect({ side, token, tokens, balances, onPick, disabled, otherTok
         type="button"
         data-testid={`swap-token-${side}`}
         disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { if (!open) onBrowse(); setOpen((o) => !o); }}
         className="flex items-center gap-2 rounded-full px-3 py-2 text-base font-semibold border transition hover:opacity-90"
         style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}
         aria-haspopup="listbox"
@@ -186,7 +186,11 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
   const [tokenInId, setTokenInId] = useState('');
   const [tokenOutId, setTokenOutId] = useState('');
   const [amountRaw, setAmountRaw] = useState('');
-  const [balances, setBalances] = useState({});
+  const [snapshot, setSnapshot] = useState(null);
+  const [browsing, setBrowsing] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [tradedPool, setTradedPool] = useState(null);
+  const [reserveError, setReserveError] = useState(false);
   const [plan, setPlan] = useState(null);
   const [planError, setPlanError] = useState(null);
   const [busyState, setBusyState] = useState(null);
@@ -262,33 +266,54 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
     [pools, tokenIn, tokenOut, amountIn]
   );
 
-  const loadBalances = useCallback(async () => {
-    if (!connected || !tokens.length) {
-      setBalances({});
-      return;
-    }
-    const next = {};
-    await Promise.all(
-      tokens.map(async (t) => {
-        try {
-          if (t.native) {
-            // Native BOING: the account balance (base units), not a wBOING token balance.
-            const acct = await client.getAccount(account);
-            next[t.id] = BigInt(acct?.balance ?? 0);
-          } else {
-            next[t.id] = await getBoingTokenBalanceAuto(client, t.id, account);
-          }
-        } catch {
-          next[t.id] = null;
-        }
-      })
-    );
-    setBalances(next);
-  }, [client, connected, account, tokens]);
+  // A new metadata object or flipping the same pair does not change balances.
+  const pair = [tokenIn?.id, tokenOut?.id].filter(Boolean).sort().join(',');
+  const owner = connected && !wrongNetwork ? account : null;
+  const balanceKey = [chainId, owner, pair, revision].join('|');
+  const balances = snapshot?.key === balanceKey ? snapshot.values : {};
+  const otherIds = browsing ? tokens.map(t => t.id).filter(id => !pair.split(',').includes(id)).join(',') : '';
+
+  const loadBalance = useCallback(async (id, signal) => {
+    const value = await readSwapBalance(client, owner, id, { signal }).catch(() => null);
+    if (!signal.aborted) setSnapshot(prev => ({
+      key: balanceKey,
+      values: { ...(prev?.key === balanceKey ? prev.values : {}), [id]: value },
+    }));
+  }, [client, owner, balanceKey]);
 
   useEffect(() => {
-    loadBalances();
-  }, [loadBalances]);
+    if (!owner || !pair) return undefined;
+    const controller = new AbortController();
+    for (const id of new Set(pair.split(','))) void loadBalance(id, controller.signal);
+    return () => controller.abort();
+  }, [owner, pair, loadBalance]);
+
+  // Defer the rest of the wallet until the picker is opened, one read at a time.
+  useEffect(() => {
+    if (!owner || !otherIds) return undefined;
+    const controller = new AbortController();
+    async function loadOthers() {
+      for (const id of otherIds.split(',')) {
+        if (controller.signal.aborted) return;
+        await loadBalance(id, controller.signal);
+      }
+    }
+    void loadOthers();
+    return () => controller.abort();
+  }, [owner, otherIds, loadBalance]);
+
+  useEffect(() => {
+    if (!tradedPool) return undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setReserveError(false);
+    readSwapReserves(client, tradedPool.id, { signal }).then(reserves => {
+      if (!signal.aborted) setPools(prev => prev.map(p => p.poolHex === tradedPool.id ? { ...p, ...reserves } : p));
+    }).catch(() => {
+      if (!signal.aborted) setReserveError(true);
+    });
+    return () => controller.abort();
+  }, [client, tradedPool]);
 
   const nativeRoute = isNativeBoingPool(route?.pool);
   // BOING pairs: one batch through the v10 pool (wrap / unwrap included); others: custody router (+ approval).
@@ -362,6 +387,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
   });
 
   const pickToken = (side, id) => {
+    setBrowsing(false);
     if (side === 'in') {
       if (id === tokenOutId) setTokenOutId(tokenInId);
       setTokenInId(id);
@@ -452,7 +478,9 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
       toast.success(`Swapped ${fmtIn(amountIn)} ${tokenIn.symbol} for ~${fmtOut(fresh.amountOut)} ${tokenOut.symbol}`);
       setAmountRaw('');
       setPlan(null);
-      await Promise.all([loadPools(), loadBalances()]);
+      setBrowsing(false);
+      setRevision(n => n + 1);
+      setTradedPool({ id: route.pool.poolHex });
     } catch (e) {
       toast.error(formatBoingExpressRpcError(e));
     } finally {
@@ -524,13 +552,22 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
         </div>
       </div>
 
+      {owner && tokenIn && tokenOut && (reserveError || balanceIn === null || balanceOut === null) && (
+        <p role="status" className="mb-2 text-sm">
+          {reserveError ? 'Pool prices may be out of date.' : 'Balance refresh failed.'}{' '}
+          <button type="button" className="underline" onClick={() => {
+            if (reserveError) setTradedPool({ ...tradedPool });
+            if (balanceIn === null || balanceOut === null) setRevision(n => n + 1);
+          }}>Retry</button>
+        </p>
+      )}
       {/* You pay */}
       <div className="rounded-2xl border p-4" style={panel}>
         <div className="mb-1 flex items-center justify-between text-sm" style={muted}>
           <span>You pay</span>
           {connected && tokenIn && (
             <span data-testid="swap-balance-in">
-              Balance: {balanceIn != null ? fmtIn(balanceIn) : '…'}
+              Balance: {balanceIn != null ? fmtIn(balanceIn) : balanceIn === null ? 'Unavailable' : '…'}
               {balanceIn != null && balanceIn > 0n && (
                 <button
                   type="button"
@@ -563,7 +600,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
             className="min-w-0 flex-1 bg-transparent text-3xl font-semibold tabular-nums outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
-          <TokenSelect side="in" token={tokenIn} tokens={tokens} balances={balances} onPick={(id) => pickToken('in', id)} disabled={busy} otherToken={tokenOut?.id} />
+          <TokenSelect side="in" token={tokenIn} tokens={tokens} balances={balances} onBrowse={() => setBrowsing(true)} onPick={(id) => pickToken('in', id)} disabled={busy} otherToken={tokenOut?.id} />
         </div>
         <p className="mt-1 text-xs" style={muted}>{tokenIn?.name || ' '}{decIn ? '' : ' · whole units'}</p>
       </div>
@@ -588,7 +625,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
       <div className="rounded-2xl border p-4" style={panel}>
         <div className="mb-1 flex items-center justify-between text-sm" style={muted}>
           <span>You receive (estimated)</span>
-          {connected && tokenOut && <span>Balance: {balanceOut != null ? fmtOut(balanceOut) : '…'}</span>}
+          {connected && tokenOut && <span>Balance: {balanceOut != null ? fmtOut(balanceOut) : balanceOut === null ? 'Unavailable' : '…'}</span>}
         </div>
         <div className="flex items-center gap-3">
           <div
@@ -598,7 +635,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
           >
             {amountOut != null ? fmtOut(amountOut) : '0'}
           </div>
-          <TokenSelect side="out" token={tokenOut} tokens={tokens} balances={balances} onPick={(id) => pickToken('out', id)} disabled={busy} otherToken={tokenIn?.id} />
+          <TokenSelect side="out" token={tokenOut} tokens={tokens} balances={balances} onBrowse={() => setBrowsing(true)} onPick={(id) => pickToken('out', id)} disabled={busy} otherToken={tokenIn?.id} />
         </div>
         <p className="mt-1 text-xs" style={muted}>{tokenOut?.name || ' '}</p>
       </div>
