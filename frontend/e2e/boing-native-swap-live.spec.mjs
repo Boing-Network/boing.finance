@@ -12,6 +12,7 @@
  * The page only sees a window.boing provider whose boing_signTransaction calls back into Node, where the
  * Express request (contract_call / batch, with `value`) is rebuilt with boing-sdk and signed (v2, node chain id).
  */
+import { getBoingTokenBalanceAuto } from '../src/services/boingTokenBalanceAuto.mjs';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -21,7 +22,6 @@ import {
   buildBatchTransaction,
   buildContractCallTransaction,
   buildContractCallWithValueTransaction,
-  getBoingTokenBalance,
   hexToBytes,
   senderHexFromSecretKey,
   signTransactionInputForClient,
@@ -75,7 +75,7 @@ test.describe('Boing swap card — live native BOING <-> USDC (v10 pool, auto wr
     if (expect_) expect(sender, 'key does not derive BOING_EXPECT_SENDER_HEX').toBe(expect_);
     const balances = async () => ({
       boing: BigInt((await client.getAccount(sender))?.balance ?? 0),
-      usdc: await getBoingTokenBalance(client, USDC, sender),
+      usdc: await getBoingTokenBalanceAuto(client, USDC, sender),
     });
 
     const signed = [];

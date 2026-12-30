@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.js';
+import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.mjs';
 import { useWallet } from '../contexts/WalletContext';
 import { BOING_NATIVE_L1_CHAIN_ID } from '../config/networks';
 import { boingExpressContractCallSignSimulateSubmit } from '../services/boingExpressNativeTx';

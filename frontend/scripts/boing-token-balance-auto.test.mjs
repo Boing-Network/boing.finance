@@ -14,7 +14,7 @@ import {
   clearBoingTokenBalanceLayoutCache,
   getBoingTokenAllowanceAuto,
   getBoingTokenBalanceAuto,
-} from '../src/services/boingTokenBalanceAuto.js';
+} from '../src/services/boingTokenBalanceAuto.mjs';
 
 const ME = '0x' + '11'.repeat(32);
 const SPENDER = '0x' + '22'.repeat(32);

@@ -11,6 +11,7 @@
  *
  *   node scripts/run-with-env-file.mjs <path-to>.env -- "set BOING_E2E_LP_LIVE=1&& npx playwright test e2e/boing-liquidity-live.spec.mjs"
  */
+import { getBoingTokenBalanceAuto } from '../src/services/boingTokenBalanceAuto.mjs';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -19,7 +20,6 @@ import {
   CANONICAL_BOING_TESTNET_USDC_TOKEN_HEX,
   buildContractCallTransaction,
   getBoingPoolLpBalance,
-  getBoingTokenBalance,
   hexToBytes,
   senderHexFromSecretKey,
   signTransactionInputForClient,
@@ -47,8 +47,8 @@ test.describe('Pools / Your liquidity — live testnet add + remove', () => {
     const expect_ = process.env.BOING_EXPECT_SENDER_HEX?.trim().toLowerCase();
     if (expect_) expect(sender, 'key does not derive BOING_EXPECT_SENDER_HEX').toBe(expect_);
     const state = async () => ({
-      fv: await getBoingTokenBalance(client, FV2C, sender),
-      usdc: await getBoingTokenBalance(client, USDC, sender),
+      fv: await getBoingTokenBalanceAuto(client, FV2C, sender),
+      usdc: await getBoingTokenBalanceAuto(client, USDC, sender),
       lp: await getBoingPoolLpBalance(client, POOL, sender),
     });
     const before = await state();
