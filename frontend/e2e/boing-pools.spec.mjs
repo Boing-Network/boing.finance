@@ -303,3 +303,53 @@ test.describe('Simple Pools and Your liquidity', () => {
     await shot(page, 'swap-no-pool-pair');
   });
 });
+
+test('swap recovers a throttled balance without reloading the other token or the directory', async ({ page }) => {
+  await mockChain(page);
+  await wallet(page);
+  const reads = [];
+  await page.route(/\/api\/boing-rpc|testnet-rpc\.boing\.network/, async route => {
+    const call = route.request().postDataJSON();
+    if (call?.method === 'boing_getContractStorage' && [USDC, TB, FV].includes(call.params[0])) {
+      reads.push(call.params[0]);
+      if (reads.length === 1) {
+        return route.fulfill({
+          status: 429,
+          headers: { 'access-control-allow-origin': '*' },
+          json: { jsonrpc: '2.0', id: call.id, error: { code: -32016, message: 'Rate limited' } },
+        });
+      }
+    }
+    return route.fallback();
+  });
+  await page.goto('/swap?noIntro=1');
+  await expect(page.getByText(/Balance: 5,?000/)).toHaveCount(2);
+  expect(reads).toHaveLength(3);
+  expect(new Set(reads).size).toBe(2);
+  expect(reads[2]).toBe(reads[0]);
+  await page.getByTestId('swap-flip').click();
+  await expect(page.getByText(/Balance: 5,?000/)).toHaveCount(2);
+  expect(reads).toHaveLength(3);
+});
+
+test('failed swap balance has an explicit retry and never displays a false zero', async ({ page }) => {
+  await mockChain(page);
+  await wallet(page);
+  let failed = false;
+  await page.route(/\/api\/boing-rpc|testnet-rpc\.boing\.network/, async route => {
+    const call = route.request().postDataJSON();
+    if (!failed && call?.method === 'boing_getContractStorage' && [USDC, TB, FV].includes(call.params[0])) {
+      failed = true;
+      return route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        json: { jsonrpc: '2.0', id: call.id, error: { code: -32000, message: 'Unavailable storage' } },
+      });
+    }
+    return route.fallback();
+  });
+  await page.goto('/swap?noIntro=1');
+  await expect(page.getByText('Balance: Unavailable')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByText(/Balance: 5,?000/)).toHaveCount(2);
+});
