@@ -19,6 +19,7 @@
  * Example (Windows, key from the deployer env file):
  *   node scripts/run-with-env-file.mjs <path-to>.env -- "set BOING_E2E_SWAP_LIVE=1&& npx playwright test e2e/boing-swap-live.spec.mjs"
  */
+import { getBoingTokenBalanceAuto } from '../src/services/boingTokenBalanceAuto.mjs';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -27,7 +28,6 @@ import {
   CANONICAL_BOING_TESTNET_BOING_TOKEN_HEX,
   CANONICAL_BOING_TESTNET_USDC_TOKEN_HEX,
   buildContractCallTransaction,
-  getBoingTokenBalance,
   hexToBytes,
   senderHexFromSecretKey,
   signTransactionInputForClient,
@@ -58,8 +58,8 @@ test.describe('Boing swap card — live testnet USDC -> tBOING', () => {
     const short = `${sender.slice(0, 8)}…${sender.slice(-4)}`;
 
     const balances = async () => ({
-      usdc: await getBoingTokenBalance(client, USDC, sender),
-      tboing: await getBoingTokenBalance(client, TBOING, sender),
+      usdc: await getBoingTokenBalanceAuto(client, USDC, sender),
+      tboing: await getBoingTokenBalanceAuto(client, TBOING, sender),
     });
     const before = await balances();
     console.log(`[live-swap] signer ${short} before: USDC ${before.usdc}, tBOING ${before.tboing}`);

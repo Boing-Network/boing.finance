@@ -11,6 +11,7 @@
  * BOING_E2E_NEWTOKEN_DRY_RUN=1: token deploy is signed offline only; the pool form is driven for FV2C / tBOING
  * (no pool yet) and every signed tx is simulated, submit blocked; nothing changes on chain.
  */
+import { getBoingTokenBalanceAuto } from '../src/services/boingTokenBalanceAuto.mjs';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -20,7 +21,6 @@ import {
   CANONICAL_BOING_TESTNET_USDC_TOKEN_HEX,
   buildContractCallTransaction,
   deployBoingToken,
-  getBoingTokenBalance,
   hexToAccountId,
   hexToBytes,
   senderHexFromSecretKey,
@@ -61,11 +61,11 @@ test.describe('New Boing token becomes swappable — live testnet', () => {
     console.log(`[live-newtoken] ${DRY ? 'dry-run ' : ''}token ${SYMBOL} at ${token}`);
     if (!DRY) {
       for (let i = 0; i < 60; i++) {
-        const b = await getBoingTokenBalance(client, token, sender).catch(() => 0n);
+        const b = await getBoingTokenBalanceAuto(client, token, sender).catch(() => 0n);
         if (b >= 1000n) break;
         await sleep(2000);
       }
-      expect(await getBoingTokenBalance(client, token, sender) >= 1000n).toBe(true);
+      expect(await getBoingTokenBalanceAuto(client, token, sender) >= 1000n).toBe(true);
     }
     const [tokA, tokB] = DRY ? [FV2C, TBOING] : [token, USDC];
 
@@ -226,13 +226,13 @@ test.describe('New Boing token becomes swappable — live testnet', () => {
     await page.getByTestId('swap-token-in').click();
     await page.getByTestId('swap-token-search-in').fill('usdc');
     await page.getByTestId('swap-token-option-USDC').click();
-    const before = await getBoingTokenBalance(client, token, sender);
+    const before = await getBoingTokenBalanceAuto(client, token, sender);
     await page.getByTestId('swap-amount-in').fill('10');
     await expect(page.getByTestId('swap-primary')).toHaveAttribute('data-kind', /^(swap|approve_swap)$/, { timeout: 60_000 });
     await shot('newtoken-swap-quoted');
     await page.getByTestId('swap-primary').click();
     await expect(page.getByTestId('swap-success')).toBeVisible({ timeout: 300_000 });
-    const after = await getBoingTokenBalance(client, token, sender);
+    const after = await getBoingTokenBalanceAuto(client, token, sender);
     console.log(`[live-newtoken] swap 10 USDC -> ${SYMBOL}: +${after - before}`);
     expect(after > before).toBe(true);
     await shot('newtoken-swap-success');

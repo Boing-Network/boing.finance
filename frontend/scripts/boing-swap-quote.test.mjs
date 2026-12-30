@@ -72,11 +72,11 @@ test('primary button states', () => {
   assert.equal(swapButtonState({ ...base, busyLabel: 'Swapping…' }).disabled, true);
 });
 
-test('spot rate and pro-rata fee display', () => {
+test('spot rate and whole-unit fee display', () => {
   const r = spotRateAfterFee(pool, USDC);
   assert.ok(r > 0.99 && r < 0.995, `rate ${r}`);
   assert.equal(formatRate(1, r), '0.9911');
-  assert.equal(formatFee(5n, 30), '0.015');
+  assert.equal(formatFee(5n, 30), '1');
   assert.equal(formatFee(1000n, 30), '3');
 });
 
@@ -109,4 +109,13 @@ test('picker search: symbol, name, pasted address, unlisted address', async () =
   assert.equal(un.matches.length, 0);
   assert.equal(un.unlistedAddress, NEW);
   assert.equal(filterPickerTokens(toks, 'doge').matches.length, 0);
+});
+
+test('effective fee matches the pool deduction for whole and fractional tokens', () => {
+  const q = quoteCustodyPoolLocal(pool, USDC, 3n);
+  assert.equal(formatFee(3n, 30), '1');
+  assert.equal(3n - q.feeAmount, 2n);
+  assert.equal(formatFee(10n ** 18n, 30, 18), '0.003');
+  assert.equal(formatFee(1n, 30, 18), '0.000000000000000001');
+  assert.equal(formatFee(10n ** 28n + 1n, 30), '30000000000000000000000001');
 });

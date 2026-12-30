@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { boingPoolBytecodeHex, isBoingTestnetChainId } from '@boing-network/boing-sdk';
-import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.js';
+import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.mjs';
 import {
   BOING_DECIMALS,
   formatTokenAmount,

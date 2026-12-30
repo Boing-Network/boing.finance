@@ -149,12 +149,10 @@ export function poolSideDecimals(pool, side) {
   return typeof d === 'number' ? d : 0;
 }
 
-/** LP fee on `amountIn` (base units of a `decimals` token) as a short decimal string ("0.015"). */
+/** The pool floors the input after fees, so the deduction rounds up to a base unit. */
 export function formatFee(amountIn, feeBps, decimals = 0) {
   if (!amountIn || feeBps == null) return null;
-  const v = (Number(amountIn) / 10 ** decimals) * (Number(feeBps) / 10000);
-  if (!Number.isFinite(v)) return null;
-  return v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : String(Number(v.toPrecision(4)));
+  return toAmountInput((BigInt(amountIn) * BigInt(feeBps) + 9999n) / 10000n, decimals);
 }
 
 /** True when the pool pairs native BOING (wBOING): those are v10 pools, swapped through an auto-wrap batch. */

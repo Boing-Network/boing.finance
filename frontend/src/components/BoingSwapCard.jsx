@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.js';
+import { getBoingTokenBalanceAuto } from '../services/boingTokenBalanceAuto.mjs';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../contexts/WalletContext';
 import { useBoingNativeDexIntegration } from '../contexts/BoingNativeDexIntegrationContext';
@@ -625,12 +625,18 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
             </dd>
           </div>
           <div className="flex justify-between">
-            <dt style={muted}>Fee ({(route.quote.feeBps / 100).toFixed(2)}%)</dt>
+            <dt style={muted}>Pool fee ({(route.quote.feeBps / 100).toFixed(2)}%)</dt>
             <dd style={{ color: 'var(--text-primary)' }}>
               {formatFee(amountIn, route.quote.feeBps, decIn) ?? '—'} {tokenIn.symbol}
             </dd>
           </div>
         </dl>
+      )}
+      {amountIn > 0n && route?.quote && decIn === 0 && (amountIn * BigInt(route.quote.feeBps)) % 10000n !== 0n && (
+        <p className="mt-2 text-xs" style={muted} data-testid="swap-input-rounding">
+          The pool rounds the fee up to {route.quote.feeAmount.toString()} {tokenIn.symbol} because this token uses whole units.
+          {' '}{(amountIn - route.quote.feeAmount).toString()} of {amountIn.toString()} {tokenIn.symbol} goes into the swap.
+        </p>
       )}
       {/* Only when flooring to whole units costs >= 1% (not for the real price impact of a large trade). */}
       {amountIn && (route?.quote?.roundingLossBps ?? 0) >= 100 && (

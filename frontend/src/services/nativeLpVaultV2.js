@@ -13,7 +13,7 @@ import {
   quoteBoingLpVaultV2Deposit,
   quoteBoingLpVaultV2Withdraw,
 } from '@boing-network/boing-sdk';
-import { getBoingTokenAllowanceAuto, getBoingTokenBalanceAuto } from './boingTokenBalanceAuto.js';
+import { getBoingTokenAllowanceAuto, getBoingTokenBalanceAuto } from './boingTokenBalanceAuto.mjs';
 
 export const LP_VAULT_V2_HEX =
   (typeof process !== 'undefined' && process.env?.REACT_APP_BOING_LP_VAULT_V2?.trim()) || CANONICAL_BOING_TESTNET_LP_VAULT_V2_HEX;

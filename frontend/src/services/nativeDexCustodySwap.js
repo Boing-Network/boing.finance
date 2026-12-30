@@ -17,7 +17,7 @@ import {
   planBoingNativeSwap,
   quoteBoingCustodySwap,
 } from '@boing-network/boing-sdk';
-import { getBoingTokenAllowanceAuto } from './boingTokenBalanceAuto.js';
+import { getBoingTokenAllowanceAuto } from './boingTokenBalanceAuto.mjs';
 import { WBOING_HEX, isNativeBoingId, isRetiredBoingPool } from './boingSwapQuote.js';
 import { withBoingExpressDisplay } from './boingExpressTxDisplay.js';
 import { assertBetaSwapAllowed } from './mainnetBetaRails.js';
