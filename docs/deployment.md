@@ -3,6 +3,19 @@
 > 👋 **Everyday users:** production is [boing.finance](https://boing.finance). You do not deploy it.  
 The production site runs on our own server. The former staging Pages project was retired. The remaining Cloudflare workflows are manual rollback tools. A push to main does not update the live service.
 
+## Self-hosted frontend releases
+
+On the operator machine, set BOING_INFRA_DIR to the absolute path of the trusted private infrastructure checkout. From the merged frontend revision run these commands in frontend.
+
+```sh
+npm test
+npm run build
+npm run release:static
+npm run release:static -- --publish
+```
+
+The default command stages a versioned site and tests it on loopback. Publication requires the merged source tree. It switches the gateway gracefully, keeps prior browser chunks available and checks the public site. The API and storage workers stay running. Use the private Finance deployment guide for recovery. Changes to API code, Pages Functions, redirects or security policy need separate review. Never restart the stateful Finance worker to release frontend assets.
+
 ## Manual rollback
 
 Use the production workflow on main only for an authorized rollback. The frontend output directory is `dist`.
