@@ -206,3 +206,25 @@ test('collector refuses to publish snapshots during a full feed outage', async (
   const collector = (await import('../src/scheduled/collectAnalytics.js')).default;
   await assert.rejects(collector.scheduled({}, migratedEnv()), /No network analytics/);
 });
+
+test('online readiness requires completed schema expansion and healthy storage', async () => {
+  const db = new DatabaseSync(':memory:');
+  const env = {
+    BOING_ONLINE: '1', DB: createD1(db),
+    BOING_STORAGE: { head: async () => null }, CACHE: { get: async () => null }
+  };
+  const probe = async (status) => {
+    const res = await app.request('/ready', {}, env);
+    assert.equal(res.status, status);
+    assert.deepEqual(await res.json(), { ready: status === 200 });
+    assert.match(res.headers.get('cache-control'), /no-store/);
+  };
+  await probe(503);
+  db.exec('CREATE TABLE finance_schema_history(version INTEGER PRIMARY KEY, checksum TEXT)');
+  await probe(503);
+  db.exec("INSERT INTO finance_schema_history VALUES (1, 'test')");
+  await probe(200);
+  env.CACHE.get = async () => { throw Error('offline'); };
+  await probe(503);
+  db.close();
+});

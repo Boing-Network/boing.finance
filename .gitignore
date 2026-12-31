@@ -48,3 +48,4 @@ solana-programs/boing-token-hook/keys/boing_token_hook-keypair.json
 contracts/bridge/out/
 contracts/bridge/cache/
 contracts/bridge/broadcast/
+backend/.wrangler/online/

@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "release:online": "node scripts/release-online.mjs",
     "deploy": "wrangler deploy",
     "deploy:prod": "wrangler deploy --env production",
     "db:generate": "drizzle-kit generate",
