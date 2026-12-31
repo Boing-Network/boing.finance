@@ -10,6 +10,7 @@ import {
   parseWholeAmount,
   pickBestCustodyPool,
   quoteCustodyPoolLocal,
+  roundingReview,
   spotRateAfterFee,
   swapButtonState,
 } from '../src/services/boingSwapQuote.js';
@@ -118,4 +119,34 @@ test('effective fee matches the pool deduction for whole and fractional tokens',
   assert.equal(formatFee(10n ** 18n, 30, 18), '0.003');
   assert.equal(formatFee(1n, 30, 18), '0.000000000000000001');
   assert.equal(formatFee(10n ** 28n + 1n, 30), '30000000000000000000000001');
+});
+
+test('whole USDC inputs expose the actual rounded fee and require deliberate approval', () => {
+  const pair = { ...pool, reserveB: 33000n * 10n**18n };
+  const review = a => roundingReview(quoteCustodyPoolLocal(pair, USDC, a), a, 0, 18);
+  assert.equal(review(1n), null);
+  assert.equal(review(2n).effectiveFeeBps, 5000);
+  assert.equal(review(2n).confirm, true);
+  assert.equal(review(2n).lowerInput, null);
+  assert.equal(review(18n).confirm, true);
+  assert.equal(review(20n).confirm, false);
+  assert.equal(review(1000n).effectiveFeeBps, 30);
+  assert.equal(review(1000n).confirm, false);
+});
+
+test('optimized BOING input cannot lose a whole output unit, including beyond Number precision', () => {
+  const pair = { ...pool, reserveB: 33000n * 10n**18n };
+  for (const feeBps of [0, 1, 30, 100]) {
+    for (let n = 1n; n <= 100n; n++) {
+      const quote = a => quoteCustodyPoolLocal({ ...pair, feeBps }, TB, a);
+      const a = n * 10n**18n;
+      const q = quote(a);
+      const review = roundingReview(q, a, 18, 0);
+      const best = review.lowerInput ?? a;
+      assert.ok(best <= a);
+      assert.equal(quote(best).amountOut, q.amountOut);
+      assert.ok(quote(best - 10n**12n).amountOut < q.amountOut);
+      assert.equal(roundingReview(quote(best), best, 18, 0).lowerInput, null);
+    }
+  }
 });
