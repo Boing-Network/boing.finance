@@ -123,6 +123,29 @@ export function quoteCustodyPoolLocal(pool, tokenInHex, amountIn) {
   return { amountOut, priceImpactBps, roundingLossBps, feeBps: Number(fee), feeAmount, rIn, rOut };
 }
 
+/** Compare against the same constant-product trade with fractional fees and output.
+ * Invert both floors with integer ceilings to find the least input for this output.
+ * Round the suggestion UP to six display decimals, never the submitted amount. */
+export function roundingReview(q, amountIn, decimalsIn, decimalsOut) {
+  if (!q || !amountIn || (decimalsIn && decimalsOut)) return null;
+  const a = BigInt(amountIn);
+  const { rIn, rOut, amountOut: out, feeAmount } = q;
+  const netBps = 10000n - BigInt(q.feeBps);
+  if (out <= 0n || out >= rOut || netBps <= 0n) return null;
+  const idealNum = rOut * a * netBps;
+  const idealDen = rIn * 10000n + a * netBps;
+  const lossBps = Number((idealNum - out * idealDen) * 10000n / idealNum);
+  const ceil = (x, y) => (x + y - 1n) / y;
+  const step = 10n ** BigInt(Math.max(0, decimalsIn - 6));
+  const required = ceil(ceil(out * rIn, rOut - out) * 10000n, netBps * step) * step;
+  const effectiveFeeBps = Number((feeAmount * 10000n + a / 2n) / a);
+  return {
+    lossBps, effectiveFeeBps,
+    lowerInput: decimalsOut === 0 && required < a ? required : null,
+    confirm: lossBps >= 500 || (decimalsIn === 0 && feeAmount * 10000n - a * BigInt(q.feeBps) >= a * 500n),
+  };
+}
+
 /**
  * Marginal rate for 1 whole `tokenInHex` after the pool fee, in whole `tokenOut` (number, display only).
  * Decimals default to the pool row's (`tokenADecimals` / `tokenBDecimals`); wBOING is 18, testnet tokens 0.

@@ -23,6 +23,7 @@ import {
   custodyTokensNeedingMetadata,
   filterPickerTokens,
   formatFee,
+  roundingReview,
   formatRate,
   formatTokenAmount,
   isNativeBoingPool,
@@ -185,6 +186,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
   const [poolsError, setPoolsError] = useState(null);
   const [tokenInId, setTokenInId] = useState('');
   const [tokenOutId, setTokenOutId] = useState('');
+  const [acceptedQuote, setAcceptedQuote] = useState('');
   const [amountRaw, setAmountRaw] = useState('');
   const [snapshot, setSnapshot] = useState(null);
   const [browsing, setBrowsing] = useState(false);
@@ -342,6 +344,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
       if (!busyState) setPlan(null);
       return undefined;
     }
+    setPlan(null);
     let cancelled = false;
     const t = setTimeout(async () => {
       try {
@@ -363,6 +366,13 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
 
   const amountOut = plan ? plan.amountOut : route?.quote?.amountOut ?? null;
   const minOut = plan ? plan.minOut : amountOut != null ? minReceived(amountOut, slippage) : null;
+  const review = roundingReview(route?.quote, amountIn, decIn, decOut);
+  const reviewKey = [owner, chainId, tokenInId, tokenOutId, route?.pool?.poolHex, amountIn,
+    amountOut, minOut, slippage, review?.lossBps, review?.effectiveFeeBps].join('|');
+  useEffect(() => { setAcceptedQuote(''); }, [reviewKey]);
+  const canTrade = buttonKind => buttonKind === 'swap' || buttonKind === 'approve_swap';
+  const zeroOutput = route?.quote?.amountOut === 0n || amountOut === 0n;
+  const needsReview = review?.confirm && acceptedQuote !== reviewKey;
   const balanceIn = tokenIn ? balances[tokenIn.id] : null;
   const balanceOut = tokenOut ? balances[tokenOut.id] : null;
 
@@ -420,7 +430,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
       await connectBoingExpress();
       return;
     }
-    if (button.disabled) return;
+    if (button.disabled || zeroOutput || needsReview) return;
     if (walletType !== 'boingExpress') {
       toast.error('Swaps on Boing are confirmed in Boing Express. Connect it from the header.');
       return;
@@ -435,6 +445,15 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
       // Re-quote right before signing so min out reflects current reserves.
       const fresh = await makePlan();
       setPlan(fresh);
+      if (fresh.amountOut <= 0n || ((decIn === 0 || decOut === 0) &&
+          (fresh.amountOut !== amountOut || fresh.amountOut !== route.quote?.amountOut ||
+            (review?.confirm && fresh.minOut !== minOut)))) {
+        setTradedPool({ id: route.pool.poolHex });
+        setAcceptedQuote('');
+        toast.error('Quote changed. Check the new amounts before signing.');
+        return;
+      }
+      setAcceptedQuote('');
       const signSimulateSubmit = (tx, o) =>
         boingExpressContractCallSignSimulateSubmit(provider, tx, {
           senderHex: account,
@@ -644,11 +663,17 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
       {amountIn && route?.quote && (
         <dl className="mt-3 space-y-1.5 rounded-xl border px-4 py-3 text-sm" style={{ borderColor: 'var(--border-color)' }} data-testid="swap-quote">
           <div className="flex justify-between">
-            <dt style={muted}>Rate</dt>
+            <dt style={muted}>Spot rate after base fee</dt>
             <dd style={{ color: 'var(--text-primary)' }}>
               1 {tokenIn.symbol} ≈ {formatRate(1, spotRateAfterFee(route?.pool, tokenIn.id)) ?? '—'} {tokenOut.symbol}
             </dd>
           </div>
+          {review && amountOut > 0n && (
+            <div className="flex justify-between">
+              <dt style={muted}>Rate for this swap</dt>
+              <dd>1 {tokenIn.symbol} ≈ {formatRate(amountIn, amountOut, decIn, decOut)} {tokenOut.symbol}</dd>
+            </div>
+          )}
           <div className="flex justify-between">
             <dt style={muted}>Price impact</dt>
             <dd style={{ color: impactColor || 'var(--text-primary)' }} data-testid="swap-price-impact">
@@ -662,7 +687,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
             </dd>
           </div>
           <div className="flex justify-between">
-            <dt style={muted}>Pool fee ({(route.quote.feeBps / 100).toFixed(2)}%)</dt>
+            <dt style={muted}>Pool fee ({((review?.effectiveFeeBps ?? route.quote.feeBps) / 100).toFixed(2)}%)</dt>
             <dd style={{ color: 'var(--text-primary)' }}>
               {formatFee(amountIn, route.quote.feeBps, decIn) ?? '—'} {tokenIn.symbol}
             </dd>
@@ -676,6 +701,26 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
         </p>
       )}
       {/* Only when flooring to whole units costs >= 1% (not for the real price impact of a large trade). */}
+      {zeroOutput && (
+        <p role="alert" className="mt-2 text-sm">This amount rounds to zero output. Increase the amount or choose another pair.</p>
+      )}
+      {review?.lowerInput && amountOut === route.quote.amountOut && (
+        <button type="button" data-testid="swap-optimize" disabled={busy}
+          className="mt-3 rounded-xl border px-3 py-2 text-sm font-semibold"
+          onClick={() => setAmountRaw(toAmountInput(review.lowerInput, decIn))}>
+          Pay {toAmountInput(review.lowerInput, decIn)} {tokenIn.symbol} for the same estimated {fmtOut(amountOut)} {tokenOut.symbol}
+        </button>
+      )}
+      {review?.confirm && !zeroOutput && (
+        <label className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500 p-3 text-sm">
+          <input type="checkbox" className="mt-1" data-testid="swap-rounding-confirm"
+            disabled={busy} checked={acceptedQuote === reviewKey}
+            onChange={e => setAcceptedQuote(e.target.checked ? reviewKey : '')} />
+          <span>I accept {(review.lossBps / 100).toFixed(2)}% less output due to whole-unit rounding.
+            {' '}The pool fee is {formatFee(amountIn, route.quote.feeBps, decIn)} {tokenIn.symbol}
+            {' '}({(review.effectiveFeeBps / 100).toFixed(2)}% of my input).</span>
+        </label>
+      )}
       {amountIn && (route?.quote?.roundingLossBps ?? 0) >= 100 && (
         <p className="mt-2 text-xs" style={muted} data-testid="swap-rounding-hint">
           Tokens here are whole units, so very small trades lose more to rounding. A larger amount gets closer to the
@@ -694,7 +739,7 @@ export default function BoingSwapCard({ slippagePercent = 0.5, prefill }) {
         data-testid="swap-primary"
         data-kind={button.kind}
         onClick={onPrimary}
-        disabled={button.disabled}
+        disabled={button.disabled || (canTrade(button.kind) && (needsReview || zeroOutput))}
         className="mt-4 w-full rounded-2xl py-4 text-lg font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
         style={{ background: 'linear-gradient(135deg, var(--finance-primary), #2563eb)', color: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,0.55)' }}
       >
