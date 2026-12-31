@@ -66,14 +66,7 @@ From the repo root: `npm run dev` runs backend and frontend together.
 
 ## Deployment
 
-**GitHub Actions:** push to `main` → production; `staging` deploys the frontend preview only (the backend has a single production Worker, `boing-api-prod`). Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Details: [docs/deployment.md](./docs/deployment.md).
-
-```bash
-./deploy-backend.sh production   # only environment (no staging API Worker)
-./deploy-frontend.sh staging
-```
-
-Cloudflare Pages (manual): root `frontend`, build `npm install && npm run build:prod`, output **`dist`**.
+Production is self-hosted. Follow the [frontend release guide](./docs/deployment.md) to stage and verify a release before switching traffic. The Cloudflare workflows are manual rollback tools.
 
 ## Community
 

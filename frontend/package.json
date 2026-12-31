@@ -29,6 +29,7 @@
     "recharts": "^2.15.0"
   },
   "scripts": {
+    "release:static": "node scripts/release-static.mjs",
     "dev": "vite",
     "start": "vite",
     "assets:prebundle": "node scripts/update-service-worker-version.js && node scripts/generate-version-manifest.js && node scripts/generate-brand-assets.mjs && node scripts/generate-favicon.mjs",
