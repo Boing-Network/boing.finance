@@ -321,7 +321,9 @@ app.get('/ready', async (c) => {
   c.header('Cache-Control', 'no-store');
   try {
     const [row] = await Promise.all([
-      c.env.DB.prepare('SELECT 1 AS ok').first(),
+      c.env.DB.prepare(c.env.BOING_ONLINE === '1'
+        ? 'SELECT 1 AS ok FROM finance_schema_history WHERE version = 1'
+        : 'SELECT 1 AS ok').first(),
       c.env.BOING_STORAGE.head('healthcheck'),
       c.env.CACHE.get('healthcheck')
     ]);
