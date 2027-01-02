@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Guard CI env vs boing-sdk historical 6913 pool hex.
- * Hosted Fly testnet currently leaves `end_user.canonical_native_cp_pool` unset — when
- * REACT_APP_BOING_NATIVE_AMM_POOL is empty, skip (do not bake a dead pool id).
+ * Skip the check when REACT_APP_BOING_NATIVE_AMM_POOL is empty.
+ * A build without a pinned pool can discover the current pool at runtime.
  */
 import { CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX } from '@boing-network/boing-sdk';
 

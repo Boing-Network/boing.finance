@@ -3,7 +3,7 @@
  * Nested `npm run build` on some shells does not inherit cross-env from the parent line.
  *
  * Playwright preview needs a non-empty pool env so the 6913 UI compiles. The fallback hex is a
- * historical fixture (previous tunnel ledger), not a live Fly testnet id — override for isolated nodes.
+ * historical fixture (previous tunnel ledger), not a live testnet id — override for isolated nodes.
  */
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
