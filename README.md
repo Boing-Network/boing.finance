@@ -33,7 +33,7 @@ Boing L1 runs the **Boing VM**, not EVM bytecode. This repo has no Solidity.
 
 Native swap, pool discovery, and operator handoffs: **[docs/native-dex.md](./docs/native-dex.md)** and **[docs/native-dex-discovery.md](./docs/native-dex-discovery.md)**. Upstream: [HANDOFF-DEPENDENT-PROJECTS.md](https://github.com/Boing-Network/boing.network/blob/main/docs/HANDOFF-DEPENDENT-PROJECTS.md).
 
-Hosted Fly testnet currently publishes **`end_user.canonical_native_*`** (verified 2026-11-01). Still prefer the live RPC snapshot over embedded SDK hexes after a rotation.
+Read **`end_user.canonical_native_*`** from the live testnet RPC before using stored pool or factory IDs.
 
 ## Tech stack
 

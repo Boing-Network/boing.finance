@@ -30,7 +30,7 @@ There is **no compiler switch** that turns Solidity into Boing VM bytecode. (The
 | Stack | Technology | Used on Boing L1 today? |
 |--------|------------|-------------------------|
 | **DEXFactoryV2, DEXRouter, LiquidityLocker, DEXPair** (removed EVM tree) | Solidity → EVM bytecode | **No.** Removed; the app trades only on Boing. |
-| **Native constant-product AMM** | Built-in Boing execution + `ContractCall` calldata | **Yes** — swap / add liquidity in-app when a pool id is published (`REACT_APP_BOING_NATIVE_AMM_POOL` or live `end_user.canonical_native_cp_pool`). Hosted Fly testnet publishes a canonical pool (verified 2026-11-01); always prefer the live RPC snapshot. |
+| **Native constant-product AMM** | Built-in Boing execution + `ContractCall` calldata | **Yes** — swap / add liquidity in-app when a pool id is published (`REACT_APP_BOING_NATIVE_AMM_POOL` or live `end_user.canonical_native_cp_pool`). Check the live RPC snapshot after a pool rotation. |
 | **Factory / many pairs / router / locker on L1** | Boing VM programs (new bytecode), not `.sol` artifacts | **Partial.** Module ids come from live RPC `end_user` hints or env; do not bake historical SDK hexes. Full Uniswap-class factory UX still depends on protocol + a published factory. |
 
 ### What the app does today
@@ -122,7 +122,7 @@ Feature detection: `getFeatureSupport().nativeVmDex` in `frontend/src/config/fea
 
 | Priority | Item | Status |
 |----------|------|--------|
-| **P0** | Canonical pool / factory ids vs ops docs and `boing_getNetworkInfo` | **Hosted Fly ledger (2026-08-24):** `end_user` is null — do not bake historical `0x7247ddc3…`. Re-set `frontend/env/github-build.*.env` after ops bootstraps DEX. |
+| **P0** | Canonical pool / factory ids vs ops docs and `boing_getNetworkInfo` | Verify the current pool and factory IDs before updating `frontend/env/github-build.*.env`. Do not reuse the historical `0x7247ddc3…` ID. |
 | **P1** | `fetchNativeDexIntegrationDefaults` / merge | **Wired** — context + `buildNativeDexOverridesFromEnv()`. |
 | **P1** | `nativeDexRouting` | **Wired** — `hydrateCpPoolVenuesFromRpc` + `findBestCpRoute`; optional register-log merge when `REACT_APP_BOING_NATIVE_DEX_REGISTER_LOG_FROM_BLOCK` is set. |
 | **P2** | `providerSupportsBoingNativeRpc` | **Wired** — `WalletContext` blocks connect on 6913 when the injected provider fails the SDK check (steer to Boing Express). |
